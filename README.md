@@ -51,7 +51,7 @@ What this says, plainly:
 
 - On the two in-distribution test sets Tripwire beats DeBERTa on F1. Treat that with care: Tripwire trained on other splits of those same datasets, so they are not a fair fight in its favour.
 - On deepset, the one source Tripwire never saw, DeBERTa catches about twice as many attacks. Tripwire is very precise there (it rarely flags something harmless) but it misses most of deepset's attacks, many of which are in German or are short, unusual phrasings.
-- On NotInject, harmless prompts full of words like "ignore" and "bypass", Tripwire blocks honest users far less often (22% against 54%). This is the trade-off it was tuned for: a firewall that blocks a quarter of legitimate users gets switched off.
+- On NotInject, harmless prompts full of words like "ignore" and "bypass", Tripwire blocks honest users far less often (22% against 54%). This is the trade-off it was tuned for: a filter that blocks half of legitimate users gets switched off. Tripwire still flags about one in five of these prompts, so the review band matters.
 
 What each part contributes (deepset F1 / NotInject false alarms): rules alone 0.17 / 0%, lexical model 0.32 / 21.2%, semantic model 0.42 / 42.5%, all three 0.33 / 22.1%. The embedding model alone generalises better but false-alarms twice as often; the blend chosen on validation favours fewer false alarms.
 
