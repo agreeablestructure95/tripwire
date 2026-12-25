@@ -4,7 +4,6 @@ A prompt-injection firewall for LLM apps. Tripwire scores user prompts and untru
 
 ![Tripwire flagging a hidden instruction and a data-exfiltration link in an email](docs/screenshot.png)
 
-**[Try the live demo](https://huggingface.co/spaces/siddharthselvan/tripwire)** (free CPU Space; the first load after a quiet spell takes about a minute). API docs are at `/api/docs` on any running instance.
 
 ## What it catches
 
