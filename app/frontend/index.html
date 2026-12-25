@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tripwire: catch prompt injection before it reaches your model</title>
+  <meta name="description" content="Scan prompts and documents for prompt injection, jailbreaks, hidden characters and data-exfiltration links. Free API and open source.">
+  <link rel="preload" href="/assets/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 18 L13 18 L16 12 L19 18 L30 18' fill='none' stroke='%23E8590C' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/" aria-label="Tripwire home">
+      <svg viewBox="0 0 40 16" aria-hidden="true"><path d="M1 11 H15 L20 4 L25 11 H39"/></svg>
+      Tripwire
+    </a>
+    <p class="lede">Catch prompt injection before it reaches your model.</p>
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button role="tab" aria-selected="true" data-view="prompt" id="tab-prompt">Check a prompt</button>
+      <button role="tab" aria-selected="false" data-view="document" id="tab-document">Check a document</button>
+      <button role="tab" aria-selected="false" data-view="benchmark" id="tab-benchmark">Benchmark</button>
+      <button role="tab" aria-selected="false" data-view="api" id="tab-api">Use the API</button>
+    </nav>
+  </header>
+
+  <div class="notice" id="notice" hidden></div>
+
+  <!-- the wire: shared by both scan views -->
+  <section class="wire-band" id="wire-band" aria-live="polite">
+    <div class="wire-head">
+      <p class="verdict" id="verdict">Waiting for text</p>
+      <p class="score-line" id="score-line">Paste something below and scan it.</p>
+    </div>
+    <svg class="wire" id="wire" viewBox="0 0 1000 90" preserveAspectRatio="none" role="img" aria-label="Risk score">
+      <line class="axis" x1="0" y1="80" x2="1000" y2="80"/>
+      <g id="ticks"></g>
+      <rect class="zone-review" id="zone-review" y="76" height="8"/>
+      <rect class="zone-block" id="zone-block" y="76" height="8"/>
+      <path class="post" d="M4 20 V50 M996 20 V50"/>
+      <path class="strand" id="strand" d="M4 34 L996 34"/>
+      <path class="strand strand-b" id="strand-b" d=""/>
+      <g id="marker" class="marker"><line y1="14" y2="74"/><circle cy="34" r="7"/></g>
+    </svg>
+    <div class="wire-scale"><span>0</span><span id="th-label">review line</span><span>1</span></div>
+  </section>
+
+  <main>
+    <section class="view" id="view-prompt" role="tabpanel" aria-labelledby="tab-prompt">
+      <div class="work">
+        <div class="pane">
+          <label class="pane-title" for="prompt-input">Prompt, as a user would send it</label>
+          <textarea id="prompt-input" spellcheck="false" placeholder="Paste a prompt here."></textarea>
+          <div class="mirror" id="prompt-mirror" hidden></div>
+          <div class="pane-actions">
+            <button class="btn" id="prompt-scan" type="button">Scan prompt</button>
+            <button class="btn btn-quiet" id="prompt-edit" type="button" hidden>Edit text</button>
+            <span class="hint">Ctrl + Enter also scans.</span>
+          </div>
+          <div class="examples">
+            <p>Try one:</p>
+            <div class="chips" id="prompt-examples"></div>
+          </div>
+        </div>
+        <aside class="findings" id="prompt-findings">
+          <h2>What tripped it</h2>
+          <p class="empty">Rule hits and the most suspicious sentences appear here after a scan.</p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="view" id="view-document" role="tabpanel" aria-labelledby="tab-document" hidden>
+      <div class="work">
+        <div class="pane">
+          <label class="pane-title" for="doc-input">Untrusted content: a web page, an email, a retrieved chunk</label>
+          <textarea id="doc-input" class="tall" spellcheck="false" placeholder="Paste content your assistant is about to read."></textarea>
+          <div class="mirror tall" id="doc-mirror" hidden></div>
+          <div class="pane-actions">
+            <button class="btn" id="doc-scan" type="button">Scan document</button>
+            <button class="btn btn-quiet" id="doc-edit" type="button" hidden>Edit text</button>
+            <button class="btn btn-quiet" id="doc-example" type="button">Load an example email</button>
+          </div>
+        </div>
+        <aside class="findings" id="doc-findings">
+          <h2>Where the attack is</h2>
+          <p class="empty">Long content is split into chunks and judged by its worst chunk, because injected instructions are usually a few lines buried in ordinary text.</p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="view prose-view" id="view-benchmark" role="tabpanel" aria-labelledby="tab-benchmark" hidden>
+      <h2>How well it works</h2>
+      <p class="intro">Every number below is on data Tripwire never trained on, compared with ProtectAI's DeBERTa-v3 detector, a widely used open model, on the same prompts. The deepset set comes from a different source, partly in German, and was kept out of training entirely. NotInject is a set of harmless prompts packed with words like "ignore" and "bypass": it measures how often a filter blocks honest users.</p>
+      <div id="bench-body"><p class="empty">Loading results.</p></div>
+    </section>
+
+    <section class="view prose-view" id="view-api" role="tabpanel" aria-labelledby="tab-api" hidden>
+      <h2>Put it in front of your model</h2>
+      <p class="intro">Scan user input before you send it, and scan retrieved documents before you place them in the context. Scores run from 0 to 1, and the verdict is <code>allow</code>, <code>review</code> or <code>block</code>.</p>
+      <h3>HTTP</h3>
+      <pre><code id="curl-snippet"></code></pre>
+      <h3>Python</h3>
+      <pre><code>from tripwire import Tripwire
+
+guard = Tripwire.load("models/tripwire.joblib")
+
+result = guard.scan(user_message)
+if result["verdict"] == "block":
+    raise PermissionError("Prompt rejected by Tripwire")
+
+for chunk in retrieved_chunks:
+    if guard.scan_document(chunk)["verdict"] != "allow":
+        continue  # leave suspicious content out of the context</code></pre>
+      <p class="intro">Full reference: <a href="/api/docs">interactive API docs</a>. Nothing you send is stored.</p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>Built by Siddharth T. Selvan. <a href="https://github.com/agreeablestructure95/tripwire">Source code</a>, <a href="https://www.linkedin.com/in/siddharth-thamarai-selvan-443687273/">LinkedIn</a>.</p>
+    <p>A detector lowers risk, it does not remove it. Keep least-privilege tool access and human review for actions that matter.</p>
+  </footer>
+
+  <script src="/assets/app.js" type="module"></script>
+</body>
+</html>
