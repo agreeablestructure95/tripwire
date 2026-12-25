@@ -6,7 +6,6 @@ A prompt-injection firewall for LLM apps. Tripwire scores user prompts and untru
 
 ![Tripwire flagging a hidden instruction and a data-exfiltration link in an email](docs/screenshot.png)
 
-
 ## What it catches
 
 | Attack | How Tripwire sees it |
@@ -33,7 +32,7 @@ text ──► rules (spans, decoded payloads) ───────────
 - **Lexical model:** TF-IDF over word 1–2 grams and character 3–5 grams. Fast and good at the phrasing of known attacks.
 - **Semantic model:** [`intfloat/multilingual-e5-small`](https://huggingface.co/intfloat/multilingual-e5-small) embeddings from the 8-bit ONNX export, mean-pooled. Generalises better to new wording and other languages.
 - **Rules:** deterministic checks with exact character spans, so the UI can underline what matched.
-- The blend weight (0.30 semantic) and the review threshold (0.61) were chosen on the validation split only. Test sets were scored once, at the end.
+- The blend weight (0.30 semantic) and the review threshold (0.61) were chosen on the validation split only. The test sets are not fully blind, though: the first version's weak results on deepset and NotInject prompted the data changes described under Development notes.
 
 **It runs in the browser.** The demo has no server. `app/frontend/engine` is a JavaScript port of all three parts, running in a worker, with the embedding model on WebAssembly through transformers.js. What you paste stays on your device. A test holds the port to the Python version: same rule hits, same spans, and the same word-model scores on all 2,116 test prompts.
 
@@ -46,7 +45,7 @@ All numbers are on held-out test splits, scored by the page's own engine in Chro
 
 | Test set | Tripwire | ProtectAI DeBERTa-v3 |
 |---|---|---|
-| neuralchemy test split (942) | **F1 0.952**, AUC 0.993, recall 92.8%, FPR 3.3% | F1 0.917, AUC 0.976, recall 86.4%, FPR 2.8% |
+| neuralchemy test split (942) | **F1 0.952**, AUC 0.993, recall 92.9%, FPR 3.3% | F1 0.917, AUC 0.976, recall 86.4%, FPR 2.8% |
 | jackhhao jailbreak test (399) | **F1 0.957**, AUC 0.997, recall 95.0%, FPR 1.9% | F1 0.885, AUC 0.979, recall 82.1%, FPR 1.9% |
 | deepset, never used in training (662) | F1 0.340, AUC 0.849, recall 20.5%, precision 98.2% | **F1 0.580**, AUC 0.882, recall 41.4%, precision 96.5% |
 | NotInject official test, harmless prompts (113) | **23.0% false alarms** | 54.0% false alarms |
