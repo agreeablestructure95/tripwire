@@ -54,7 +54,7 @@ def main():
     ap.add_argument("--out", default="models")
     args = ap.parse_args()
     data, out = Path(args.data), Path(args.out)
-    cache = data / "embeddings"
+    cache = data / "embeddings_q8"
     cache.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
 

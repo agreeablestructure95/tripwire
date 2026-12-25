@@ -4,8 +4,7 @@ RUN useradd -m -u 1000 user
 WORKDIR /home/user/app
 COPY pyproject.toml README.md ./
 COPY src src
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
-    && pip install --no-cache-dir ".[app]"
+RUN pip install --no-cache-dir ".[app]"
 COPY app app
 COPY models models
 RUN chown -R user /home/user/app

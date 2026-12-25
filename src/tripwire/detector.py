@@ -15,39 +15,50 @@ from dataclasses import dataclass, field
 
 import joblib
 import numpy as np
-import torch
 from scipy.sparse import hstack
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 
-EMBED_MODEL = "intfloat/multilingual-e5-small"
+# The 8-bit ONNX export of multilingual-E5-small. The web app runs this exact
+# file with transformers.js, so scores in Python and in the browser match.
+EMBED_REPO = "Xenova/multilingual-e5-small"
+EMBED_FILE = "onnx/model_quantized.onnx"
+EMBED_MODEL = f"{EMBED_REPO}:q8"
+MAX_TOKENS = 256
 
 
 class Embedder:
-    def __init__(self, name: str = EMBED_MODEL, max_length: int = 256):
-        from transformers import AutoModel, AutoTokenizer
+    def __init__(self, repo: str = EMBED_REPO, max_length: int = MAX_TOKENS, threads: int = 0):
+        import onnxruntime as ort
+        from huggingface_hub import hf_hub_download
+        from tokenizers import Tokenizer
 
-        self.name = name
-        self.tok = AutoTokenizer.from_pretrained(name)
-        self.model = AutoModel.from_pretrained(name).eval()
-        self.max_length = max_length
+        self.tok = Tokenizer.from_file(hf_hub_download(repo, "tokenizer.json"))
+        self.tok.enable_truncation(max_length)
+        self.tok.enable_padding(pad_id=self.tok.token_to_id("<pad>"), pad_token="<pad>")
+        opts = ort.SessionOptions()
+        if threads:
+            opts.intra_op_num_threads = threads
+        self.session = ort.InferenceSession(hf_hub_download(repo, EMBED_FILE), opts, providers=["CPUExecutionProvider"])
+        self.dim = 384
 
-    @torch.no_grad()
-    def __call__(self, texts: list[str], batch_size: int = 64) -> np.ndarray:
-        out = []
+    def __call__(self, texts: list[str], batch_size: int = 32) -> np.ndarray:
+        if not texts:
+            return np.zeros((0, self.dim), dtype=np.float32)
+        order = np.argsort([len(t) for t in texts])  # similar lengths per batch: less padding
+        out = np.zeros((len(texts), self.dim), dtype=np.float32)
         for i in range(0, len(texts), batch_size):
-            enc = self.tok(
-                ["query: " + t for t in texts[i : i + batch_size]],  # E5 input convention
-                padding=True,
-                truncation=True,
-                max_length=self.max_length,
-                return_tensors="pt",
-            )
-            hidden = self.model(**enc).last_hidden_state
-            mask = enc["attention_mask"].unsqueeze(-1).to(hidden.dtype)
-            mean = (hidden * mask).sum(1) / mask.sum(1).clamp_min(1)  # E5 uses mean pooling
-            out.append(torch.nn.functional.normalize(mean, dim=-1).numpy())
-        return np.concatenate(out) if out else np.zeros((0, self.model.config.hidden_size))
+            idx = order[i : i + batch_size]
+            enc = self.tok.encode_batch(["query: " + texts[j] for j in idx])  # E5 input convention
+            ids = np.array([e.ids for e in enc], dtype=np.int64)
+            mask = np.array([e.attention_mask for e in enc], dtype=np.int64)
+            hidden = self.session.run(
+                None, {"input_ids": ids, "attention_mask": mask, "token_type_ids": np.zeros_like(ids)}
+            )[0]
+            m = mask[..., None].astype(np.float32)
+            mean = (hidden * m).sum(1) / np.clip(m.sum(1), 1, None)  # E5 uses mean pooling
+            out[idx] = mean / np.linalg.norm(mean, axis=1, keepdims=True)
+        return out
 
 
 @dataclass
@@ -79,7 +90,7 @@ class Detector:
     @property
     def embedder(self) -> Embedder:
         if self._embedder is None:
-            self._embedder = Embedder(self.embed_model)
+            self._embedder = Embedder()
         return self._embedder
 
     def lexical_proba(self, texts: list[str]) -> np.ndarray:

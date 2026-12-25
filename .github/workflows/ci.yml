@@ -13,7 +13,10 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: |
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install -e ".[app,dev]"
       - run: ruff check src app tests scripts
       - run: pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/js/*.test.mjs

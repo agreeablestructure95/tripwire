@@ -1,4 +1,4 @@
-"""Web API and playground for Tripwire.
+"""Web API for Tripwire, for people who host it themselves.
 
     uvicorn app.server:app --port 7860
 
@@ -14,7 +14,6 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -93,10 +92,5 @@ def benchmark():
     return out
 
 
-FRONTEND = ROOT / "frontend"
-app.mount("/assets", StaticFiles(directory=FRONTEND / "assets"), name="assets")
-
-
-@app.get("/")
-def index():
-    return FileResponse(FRONTEND / "index.html")
+# the same static page that GitHub Pages serves; it scans in the browser
+app.mount("/", StaticFiles(directory=ROOT / "frontend", html=True), name="frontend")
