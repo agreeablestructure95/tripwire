@@ -46,6 +46,31 @@ def chunks(text: str, target: int = 600) -> list[tuple[int, int]]:
     return out
 
 
+def passages(text: str, target: int = 420) -> list[tuple[int, int, str]]:
+    """Paragraphs, for the document reader. Long ones are cut between sentences, tiny ones join the next.
+
+    An order buried in a friendly email looks harmless when the whole email is judged at once.
+    """
+    out, start, end = [], None, None
+
+    def close():
+        for i in range(start, end, 2 * target):
+            j = min(i + 2 * target, end)
+            if text[i:j].strip():
+                out.append((i, j, text[i:j]))
+
+    for s, e in sentences(text):
+        if start is not None and (
+            e - start > target or (end - start >= 60 and text[end:s].count("\n") + text[start:end].endswith("\n") > 1)
+        ):
+            close()
+            start = None
+        start, end = (s if start is None else start), e
+    if start is not None:
+        close()
+    return out
+
+
 def verdict(score: float, threshold: float) -> str:
     if score >= max(threshold, 0.5) + 0.2 or score >= 0.9:
         return "block"

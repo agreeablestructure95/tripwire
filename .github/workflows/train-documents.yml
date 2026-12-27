@@ -1,0 +1,40 @@
+name: Train the document reader
+# Starts when scripts/document_runs.json changes. Runs on GitHub's free machines, no GPU.
+on: { push: { branches: [main], paths: [scripts/document_runs.json] } }
+permissions: { contents: read }
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs: { runs: "${{ steps.r.outputs.runs }}", key: "${{ steps.r.outputs.key }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        run: |
+          echo "runs=$(jq -c .runs scripts/document_runs.json)" >> "$GITHUB_OUTPUT"
+          echo "key=documents-${{ hashFiles('scripts/documents_data.py', 'scripts/document_phrases.py', 'src/tripwire/scanner.py') }}" >> "$GITHUB_OUTPUT"
+      # kept in the cache, not as a download: the emails and pages belong to other people
+      - id: have
+        uses: actions/cache@v4
+        with: { path: documents, key: "${{ steps.r.outputs.key }}" }
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - if: steps.have.outputs.cache-hit != 'true'
+        run: pip install -q -e . pandas pyarrow huggingface_hub && python scripts/documents_data.py
+  train:
+    needs: data
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy: { fail-fast: false, matrix: { include: "${{ fromJson(needs.data.outputs.runs) }}" } }
+    name: "train ${{ matrix.name }}"
+    steps:
+      - uses: actions/checkout@v4
+      - { uses: actions/cache/restore@v4, with: { path: documents, key: "${{ needs.data.outputs.key }}", fail-on-cache-miss: true } }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers onnx onnxruntime onnxscript pandas pyarrow scikit-learn -e .
+          python scripts/train_documents.py ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "reader-${{ matrix.name }}", path: reader }
