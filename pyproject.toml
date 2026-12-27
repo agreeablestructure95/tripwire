@@ -16,7 +16,7 @@ dependencies = [
   "scikit-learn>=1.3",
   "joblib>=1.3",
   "onnxruntime>=1.17",
-  "tokenizers>=0.15",
+  "tokenizers>=0.15,<1",  # 1.0 removed enable_truncation and enable_padding
   "huggingface_hub>=0.23",
 ]
 
