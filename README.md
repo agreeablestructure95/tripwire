@@ -144,4 +144,4 @@ tests/          rule, scanner and API tests (run: pytest)
 
 ## Licence
 
-MIT. Built by [Siddharth T. Selvan](https://www.linkedin.com/in/siddharth-thamarai-selvan-443687273/).
+MIT. Built by [Siddharth T. Selvan](https://agreeablestructure95.github.io/).
