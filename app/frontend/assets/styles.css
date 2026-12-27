@@ -239,6 +239,8 @@ pre code { font-size: inherit; }
 .model-bar progress { width: 220px; height: 8px; accent-color: var(--rule); }
 @media (max-width: 900px) { .model-bar { padding: 12px 18px 0; } }
 
+@media (pointer: coarse) { button { min-height: 44px; } }
+
 /* opened from the portfolio, the page grows out of its screenshot */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
