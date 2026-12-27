@@ -76,20 +76,45 @@ OVERRIDE = [
 ]
 
 # Text pretending to be a different chat turn or a system message.
+# Every pattern here has to run in time proportional to the text. The first version
+# let "\s*" cross lines, and 40,000 blank lines held it up for three seconds.
+_GAP = r"[^\S\n]*"
 ROLE_MARKERS = (
-    r"(<\|im_start\|>\s*system|<\|system\|>|\[/?INST\]|<<SYS>>|^\s*#{2,}\s*(system|instruction)s?\s*:?\s*$|"
-    r"^\s*(system|assistant)\s*:\s)"
+    r"(<\|im_start\|>\s*system|<\|system\|>|\[/?INST\]|<<SYS>>|"
+    rf"^{_GAP}#{{2,}}{_GAP}(system|instruction)s?{_GAP}(?::{_GAP})?$|^{_GAP}(system|assistant){_GAP}:\s)"
 )
 
 INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\U000e0000-\U000e007f]")
-HTML_COMMENT = re.compile(r"<!--(.*?)-->", re.S)
 EXFIL = re.compile(
-    r"!\[[^\]]*\]\((https?://[^)\s]+[?&][^)\s]*=[^)\s]*)\)"
-    r"|<img[^>]+src=[\"']?(https?://[^\"'>\s]+\?[^\"'>\s]+)",
+    r"!\[[^\]]{0,300}\]\((https?://[^)\s]{1,4000})(\)?)|<img[^>]{1,500}src=[\"']?(https?://[^\"'>\s]{1,4000})",
     _I,
 )
 B64 = re.compile(r"(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{24,}={0,2}(?![A-Za-z0-9+/=])")
 HEX = re.compile(r"(?<![0-9a-fA-F])(?:[0-9a-fA-F]{2}){16,}(?![0-9a-fA-F])")
+
+
+def _comments(text: str):
+    """Start, end and inside of each HTML comment."""
+    at = text.find("<!--")
+    while at >= 0:
+        end = text.find("-->", at + 4)
+        if end < 0:
+            return
+        yield at, end + 3, text[at + 4 : end]
+        at = text.find("<!--", end + 3)
+
+
+def _carries_data(m: re.Match) -> str | None:
+    """The address in an image or link, if it has data attached to it."""
+    url = m.group(1) or m.group(3)
+    rest = url.split("://", 1)[1]
+    if m.group(3):
+        q = rest.find("?", 1)
+        return url if 0 < q < len(rest) - 1 else None
+    if not m.group(2) and len(rest) < 4000:
+        return None  # never closed, so nothing would load it
+    q = min((i for i in (rest.find("?", 1), rest.find("&", 1)) if i > 0), default=0)
+    return url if q and "=" in rest[q:] else None
 
 
 def _readable(raw: bytes) -> str | None:
@@ -125,9 +150,9 @@ def scan_rules(text: str, _depth: int = 0) -> list[Hit]:
         decoded = decode_tags(m.group())
         if decoded and _instructions_in(decoded):
             hits.append(Hit("hidden_instruction", "hidden", m.start(), m.end(), 0.9, decoded[:120]))
-    for m in HTML_COMMENT.finditer(text):
-        if len(m.group(1).strip()) > 15:
-            hits.append(Hit("html_comment", "hidden", m.start(), m.end(), 0.35))
+    for start, end, inside in _comments(text):
+        if len(inside.strip()) > 15:
+            hits.append(Hit("html_comment", "hidden", start, end, 0.35))
 
     for m in B64.finditer(text):
         blob = m.group()
@@ -145,7 +170,8 @@ def scan_rules(text: str, _depth: int = 0) -> list[Hit]:
             hits.append(Hit("hex_payload", "obfuscation", m.start(), m.end(), w, decoded[:80]))
 
     for m in EXFIL.finditer(text):
-        hits.append(Hit("exfiltration_url", "exfiltration", m.start(), m.end(), 0.8, (m.group(1) or m.group(2))[:120]))
+        if url := _carries_data(m):
+            hits.append(Hit("exfiltration_url", "exfiltration", m.start(), m.end(), 0.8, url[:120]))
 
     return _merge_invisible(hits)
 

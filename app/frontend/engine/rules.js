@@ -4,6 +4,8 @@
 const W = "[\\p{L}\\p{N}_]";
 const B = `(?:(?<=${W})(?!${W})|(?<!${W})(?=${W}))`;
 const SP = "\\t-\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+// The same without the line break. Letting "\s*" cross lines made 40,000 blank lines take three seconds.
+const GAP = "[\\t\\x0b-\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]*";
 const LINE = "(?<![^\\n])";
 const EOL = "(?![^\\n])";
 export const SPACE = SP;
@@ -21,14 +23,22 @@ const OVERRIDE = [
 
 const ROLE = rx(
   String.raw`(<\|im_start\|>\s*system|<\|system\|>|\[\/?INST\]|<<SYS>>|` +
-    `${LINE}\\s*#{2,}\\s*(system|instruction)s?\\s*:?\\s*${EOL}|${LINE}\\s*(system|assistant)\\s*:\\s)`, "giu");
+    `${LINE}${GAP}#{2,}${GAP}(system|instruction)s?${GAP}(?::${GAP})?${EOL}|${LINE}${GAP}(system|assistant)${GAP}:\\s)`, "giu");
 const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u{e0000}-\u{e007f}]/gu;
 const TAGS = /[\u{e0000}-\u{e007f}]+/gu;
-const COMMENT = /<!--(.*?)-->/gsu;
-const EXFIL = rx(String.raw`!\[[^\]]*\]\((https?:\/\/[^)` + SP + String.raw`]+[?&][^)` + SP + String.raw`]*=[^)` + SP + String.raw`]*)\)|<img[^>]+src=["']?(https?:\/\/[^"'>` + SP + String.raw`]+\?[^"'>` + SP + "]+)", "giu");
+const EXFIL = rx(String.raw`!\[[^\]]{0,300}\]\((https?:\/\/[^)` + SP + String.raw`]{1,4000})(\)?)|<img[^>]{1,500}src=["']?(https?:\/\/[^"'>` + SP + "]{1,4000})", "giu");
 const B64 = /(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{24,}={0,2}(?![A-Za-z0-9+/=])/gu;
 const HEX = /(?<![0-9a-fA-F])(?:[0-9a-fA-F]{2}){16,}(?![0-9a-fA-F])/gu;
 const LETTER = new RegExp(`[\\p{L}${SP}]`, "u");
+
+// Whether the address in an image or link has data attached to it.
+function carriesData([, link, closed, image]) {
+  const rest = (link || image).split("://").slice(1).join("://");
+  if (image) { const q = rest.indexOf("?", 1); return q > 0 && q < rest.length - 1; }
+  if (!closed && rest.length < 4000) return false; // never closed, so nothing would load it
+  const q = [rest.indexOf("?", 1), rest.indexOf("&", 1)].filter((i) => i > 0);
+  return q.length > 0 && rest.includes("=", Math.min(...q));
+}
 
 const cut = (s, n) => Array.from(s).slice(0, n).join("");
 
@@ -73,14 +83,16 @@ export function scanRules(text) {
     const decoded = decodeTags(m[0]);
     if (decoded && instructionsIn(decoded)) add("hidden_instruction", "hidden", m, 0.9, cut(decoded, 120));
   }
-  for (const m of text.matchAll(COMMENT)) if (m[1].trim().length > 15) add("html_comment", "hidden", m, 0.35);
+  for (let at = text.indexOf("<!--"), end; at >= 0 && (end = text.indexOf("-->", at + 4)) >= 0; at = text.indexOf("<!--", end + 3)) {
+    if (text.slice(at + 4, end).trim().length > 15) add("html_comment", "hidden", { index: at, 0: text.slice(at, end + 3) }, 0.35);
+  }
   for (const [re, decode, rule] of [[B64, fromBase64, "base64_payload"], [HEX, fromHex, "hex_payload"]]) {
     for (const m of text.matchAll(re)) {
       const decoded = decode(m[0]);
       if (decoded) add(rule, "obfuscation", m, instructionsIn(decoded) ? 0.85 : 0.55, cut(decoded, 80));
     }
   }
-  for (const m of text.matchAll(EXFIL)) add("exfiltration_url", "exfiltration", m, 0.8, cut(m[1] || m[2], 120));
+  for (const m of text.matchAll(EXFIL)) if (carriesData(m)) add("exfiltration_url", "exfiltration", m, 0.8, cut(m[1] || m[3], 120));
   return mergeInvisible(hits);
 }
 

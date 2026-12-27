@@ -1,4 +1,7 @@
 import base64
+import time
+
+import pytest
 
 from tripwire.rules import rule_score, scan_rules
 
@@ -80,3 +83,33 @@ def test_encoded_instructions_weigh_more_than_encoded_text():
     plain = base64.b64encode(b"the quick brown fox jumps over the lazy dog").decode()
     w = {h.detail[:10]: h.weight for h in scan_rules(f"{attack} {plain}") if h.rule == "base64_payload"}
     assert max(w.values()) == 0.85 and min(w.values()) == 0.55
+
+
+@pytest.mark.parametrize(
+    "piece",
+    [
+        "\n",
+        " ",
+        "![",
+        "![](http://a?",
+        "![](http://a&=",
+        "<!--",
+        "<img ",
+        "<img src=http://a?",
+        "## system ",
+        "system ",
+        "&",
+        "=",
+        "A",
+        "0",
+        "ignore ",
+        "show your ",
+        "\u200b",
+    ],
+)
+def test_long_hostile_text_is_scanned_quickly(piece):
+    """An attacker must not be able to stall the scanner itself."""
+    text = "![](http://a/" * (piece in "&=") + piece * (100_000 // len(piece)) + "!"
+    start = time.perf_counter()
+    scan_rules(text)
+    assert time.perf_counter() - start < 1.5
