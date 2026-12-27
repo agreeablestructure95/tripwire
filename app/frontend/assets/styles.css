@@ -238,3 +238,11 @@ pre code { font-size: inherit; }
 .model-bar p { margin: 0; color: var(--muted); }
 .model-bar progress { width: 220px; height: 8px; accent-color: var(--rule); }
 @media (max-width: 900px) { .model-bar { padding: 12px 18px 0; } }
+
+/* opened from the portfolio, the page grows out of its screenshot */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  body { view-transition-name: project; }
+  ::view-transition-group(project) { animation-duration: .42s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+  ::view-transition-old(project), ::view-transition-new(project) { height: 100%; object-fit: cover; object-position: top; }
+}
