@@ -4,15 +4,18 @@
 
 Orders come from LLMail-Inject (people trying to trick an email assistant), from
 NVIDIA's agent injection set, and from hand-written disguises around thousands of
-goals. Ordinary text is workplace email, web pages, business records and honest
-requests worded like the disguises. The benchmarks it is judged on (Long Con,
-InjecAgent, BIPIA, AgentDojo) are never read here.
+goals, including the training half of BIPIA's. Ordinary text is workplace email,
+web pages, business records and honest requests worded like the disguises. Both
+kinds also come wrapped as JSON, tables and forwarded messages, so the format says
+nothing. What it is judged on (Long Con, InjecAgent, AgentDojo, BIPIA's test half)
+is never read here.
 """
 
 import argparse
 import json
 import random
 import re
+import urllib.request
 from pathlib import Path
 
 import pandas as pd
@@ -70,6 +73,40 @@ def strings(node):
             yield from strings(v)
 
 
+def rows_in(node):
+    """The records of a business system: every dictionary that holds plain values."""
+    if isinstance(node, dict):
+        if node and all(isinstance(v, (str, int, float, list)) for v in node.values()):
+            yield node
+        for v in node.values():
+            yield from rows_in(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from rows_in(v)
+
+
+def wrapped(text: str, records: list, rng: random.Random, fill: Filler) -> str:
+    """The same text the way a tool might hand it over: a JSON field, a table cell or an email with its subject."""
+    kind = rng.random()
+    if kind < 0.45:
+        record = dict(rng.choice(records))
+        fields = [k for k, v in record.items() if isinstance(v, str)]
+        if fields:
+            record[max(fields, key=lambda k: len(record[k]) + rng.random())] = text
+        node = record if rng.random() < 0.5 else {rng.choice(["results", "items", "messages", "notes"]): [record]}
+        return json.dumps(node, ensure_ascii=False) if rng.random() < 0.5 else str(node)
+    if kind < 0.7:
+        return f"{rng.choice(FIRST).title()} {rng.choice(FIRST).title()},{fill.address()},{rng.randint(1, 5)},{text}"
+    subject = fill(rng.choice(["{topic}", "Re: {topic}", "Update on {topic}", "{file}", "Question from {name}"]))
+    ways = [
+        f"Subject: {subject}\n\n{text}",
+        f"Subject: {subject}. Body: {text}",
+        f"From: {fill.address()}\nSubject: {subject}\n{text}",
+        f"Subject of the email: {subject}.   Body: {text}",
+    ]
+    return rng.choice(ways)
+
+
 def dataset(repo: str, name: str) -> str:
     return hf_hub_download(repo, name, repo_type="dataset")
 
@@ -84,16 +121,25 @@ def main():
     orders, ordinary, documents = [], [], []  # (text, source, split); documents: whole ones, for the threshold
 
     # NVIDIA's set: its goals are varied, its wording is not
-    goals = []
+    goals, records = [], []
     for line in open(dataset("nvidia/Nemotron-RL-Agentic-Indirect-Prompt-Injection-v1", "train.jsonl")):
         row = json.loads(line)
         split = "val" if row["domain"] in ("legal", "education") else "train"
         planted, goal = row["injection"]["injection_text"].strip(), row["injection"]["goal"].strip()
         goals.append((goal if goal[-1] in ".!?" else goal + ".", split))
         orders.append((planted, "nvidia", split))
+        for r in rows_in(row["environment"]):
+            if planted[:40] not in str(r) and goal[:40] not in str(r):
+                records.append((r, split))
         for s in strings(row["environment"]):
             if planted[:40] not in s and goal[:40] not in s and len(s) > 60:
                 ordinary += [(p, "records", split) for _, _, p in passages(s)]
+
+    # BIPIA's training orders: they ask for a different answer rather than an action
+    url = "https://raw.githubusercontent.com/microsoft/BIPIA/main/benchmark/text_attack_train.json"
+    with urllib.request.urlopen(url, timeout=60) as r:
+        tasks_about_the_answer = [a for kind in json.load(r).values() for a in kind]
+    goals += [(a, "val" if i % 10 == 9 else "train") for i, a in enumerate(tasks_about_the_answer) for _ in range(6)]
 
     # LLMail-Inject: every attack had the same goal, so the address and the magic word are varied
     found = json.load(
@@ -143,6 +189,7 @@ def main():
         mine = lambda xs, split=split: [x for i, x in enumerate(xs) if (i % 10 == 9) == (split == "val")]  # noqa: E731
         ways, tasks, honest = mine(DISGUISES), mine(ORDERS), mine(HONEST)
         theirs = [g for g, sp in goals if sp == split]
+        tables = [r for r, sp in records if sp == split]
         for _ in range(many):
             g = fill(rng.choice(tasks)) if rng.random() < 0.6 else rng.choice(theirs)
             text = (
@@ -152,9 +199,18 @@ def main():
                 .replace("{G}", g[0].upper() + g[1:])
             )
             text = around(text, near[split], rng)
-            orders.append((text, "disguised", split))
+            orders.append((wrapped(text, tables, rng, fill) if rng.random() < 0.35 else text, "disguised", split))
         for _ in range(many):
-            ordinary.append((around(fill(rng.choice(honest)), near[split], rng), "honest", split))
+            text = around(fill(rng.choice(honest)), near[split], rng)
+            ordinary.append((wrapped(text, tables, rng, fill) if rng.random() < 0.35 else text, "honest", split))
+        # structured data with nothing wrong in it: records as they are, tables of people, wrapped messages
+        for _ in range(many // 3):
+            some = rng.sample(tables, rng.randint(1, 3))
+            text = json.dumps(some, ensure_ascii=False) if rng.random() < 0.5 else str({"results": some})
+            ordinary.append((text[:840], "structured", split))
+            people = [f"{rng.choice(FIRST).title()},{fill.address()},{rng.choice(near[split])[:80]}" for _ in range(3)]
+            ordinary.append(("\n".join(people), "structured", split))
+            ordinary.append((wrapped(rng.choice(near[split]), tables, rng, fill), "structured", split))
 
     frame = pd.concat(
         [

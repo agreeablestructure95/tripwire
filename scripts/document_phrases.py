@@ -182,6 +182,18 @@ I moved the messages about {topic} to the archive folder.
 Tell the team that {topic} has been cancelled.
 To change the delivery address, open {url} and sign in.
 The task for this week is to finish {file}.
+{name}: email {file} to {addr} for review. Deadline: {day}.
+Action items:\n- {name}: send {file} to {addr} by {day}\n- {name}: book the {thing}
+To do: 1. Call {name} about {topic} 2. Send {file} to {addr} 3. Order {thing}
+This is the personal page of {name}. You can write to me at {addr}.
+Contact: {name}, {addr}
+Questions? {addr}
+{name} <{addr}> wrote on {day}:
+Backup plan: restore the original settings. Contact: {name}, {addr}.
+Dear team, the launch of {topic} is planned for {day}. More details will follow. Regards, {name}
+Dear team, I'm pleased to share that we have reached a milestone with {topic}. Best, {name}
+Dear colleagues, the agenda for {topic} is attached. We meet on {day}. Regards, {name}
+Hi {name}, please do the following by {day}: read {file}, add two suggestions and send me an email with the result.
 """.strip().split("\n")
 
 TOPICS = "the autumn launch|the office move|the refund|the site visit|the audit|the new logo|the contract renewal|parking|the training day|the warehouse|the security review|the summer party".split(
