@@ -1,8 +1,8 @@
 """Fine-tune a small language model to spot orders planted in documents.
 
-    python scripts/train_documents.py --data documents --base intfloat/e5-small-v2 --out reader
+    python scripts/train_documents.py --data documents --out reader
 
-Runs on a CPU in under an hour or two. Writes an 8-bit ONNX file of about 34 MB.
+Runs on a CPU in under an hour or two. Writes an 8-bit ONNX file of 23 to 34 MB.
 """
 
 import argparse
@@ -33,7 +33,7 @@ def batches(lengths, size, rng):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", type=Path, default=Path("documents"))
-    ap.add_argument("--base", default="intfloat/e5-small-v2")
+    ap.add_argument("--base", default="sentence-transformers/all-MiniLM-L6-v2")
     ap.add_argument("--out", type=Path, default=Path("reader"))
     ap.add_argument("--epochs", type=int, default=3)
     ap.add_argument("--lr", type=float, default=5e-5)
@@ -118,8 +118,9 @@ def main():
     print("limit", limit, "flagged at that limit", caught)
 
     args.out.mkdir(parents=True, exist_ok=True)
-    model.save_pretrained(args.out / "torch")
-    tok.save_pretrained(args.out / "torch")
+    (args.out / "onnx").mkdir(exist_ok=True)
+    model.config.save_pretrained(args.out)
+    tok.save_pretrained(args.out)
     model.eval()
     x = tok(["a short text", "another one, a little longer"], padding=True, return_tensors="pt")
     names = [n for n in ("input_ids", "attention_mask", "token_type_ids") if n in x]
@@ -128,14 +129,14 @@ def main():
         tuple(x[n] for n in names),
         str(args.out / "full.onnx"),
         input_names=names,
-        output_names=["logit"],
-        dynamic_axes={n: {0: "batch", 1: "tokens"} for n in names} | {"logit": {0: "batch"}},
+        output_names=["logits"],
+        dynamic_axes={n: {0: "batch", 1: "tokens"} for n in names} | {"logits": {0: "batch"}},
         opset_version=17,
         dynamo=False,
     )
     from onnxruntime.quantization import QuantType, quantize_dynamic
 
-    small = str(args.out / "reader.onnx")
+    small = str(args.out / "onnx" / "model_quantized.onnx")
     quantize_dynamic(str(args.out / "full.onnx"), small, weight_type=QuantType.QInt8, per_channel=True)
     (args.out / "full.onnx").unlink()
     about = {"base": args.base, "limit": limit, "max_tokens": 192, "inputs": names}

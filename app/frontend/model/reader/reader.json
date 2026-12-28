@@ -1,0 +1,10 @@
+{
+ "base": "sentence-transformers/all-MiniLM-L6-v2",
+ "limit": -3.7181918621063232,
+ "max_tokens": 192,
+ "inputs": [
+  "input_ids",
+  "attention_mask",
+  "token_type_ids"
+ ]
+}

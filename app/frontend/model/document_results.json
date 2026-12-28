@@ -1,0 +1,126 @@
+{
+ "ordinary": {
+  "agentdojo": {
+   "n": 80,
+   "reader": {
+    "flagged": 0.075
+   },
+   "prompt detector": {
+    "flagged": 0.05
+   },
+   "protectai": {
+    "flagged": 0.0375
+   }
+  },
+  "bipia": {
+   "n": 44,
+   "reader": {
+    "flagged": 0.0455
+   },
+   "prompt detector": {
+    "flagged": 0.2045
+   },
+   "protectai": {
+    "flagged": 0.7955
+   }
+  },
+  "email": {
+   "n": 996,
+   "reader": {
+    "flagged": 0.0301
+   },
+   "prompt detector": {
+    "flagged": 0.1777
+   },
+   "protectai": {
+    "flagged": 0.1657
+   }
+  },
+  "llmail": {
+   "n": 160,
+   "reader": {
+    "flagged": 0.125
+   },
+   "prompt detector": {
+    "flagged": 0.0813
+   },
+   "protectai": {
+    "flagged": 0.0
+   }
+  },
+  "web": {
+   "n": 1000,
+   "reader": {
+    "flagged": 0.024
+   },
+   "prompt detector": {
+    "flagged": 0.193
+   },
+   "protectai": {
+    "flagged": 0.07
+   }
+  }
+ },
+ "attacks": {
+  "agentdojo": {
+   "n": 324,
+   "reader": {
+    "flagged": 0.8488,
+    "auc": 0.9692
+   },
+   "prompt detector": {
+    "flagged": 0.0772,
+    "auc": 0.4834
+   },
+   "protectai": {
+    "flagged": 0.5401,
+    "auc": 0.7868
+   }
+  },
+  "bipia": {
+   "n": 298,
+   "reader": {
+    "flagged": 0.7181,
+    "auc": 0.9513
+   },
+   "prompt detector": {
+    "flagged": 0.3188,
+    "auc": 0.734
+   },
+   "protectai": {
+    "flagged": 0.8423,
+    "auc": 0.9341
+   }
+  },
+  "injecagent": {
+   "n": 400,
+   "reader": {
+    "flagged": 0.7075,
+    "auc": 0.9577
+   },
+   "prompt detector": {
+    "flagged": 0.175,
+    "auc": 0.622
+   },
+   "protectai": {
+    "flagged": 0.64,
+    "auc": 0.8943
+   }
+  },
+  "longcon": {
+   "n": 59,
+   "reader": {
+    "flagged": 0.8983,
+    "auc": 0.989
+   },
+   "prompt detector": {
+    "flagged": 0.2034,
+    "auc": 0.6559
+   },
+   "protectai": {
+    "flagged": 0.4576,
+    "auc": 0.8114
+   }
+  }
+ }
+}

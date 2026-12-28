@@ -17,16 +17,43 @@ const ready = (async () => {
   return { threshold: meta.threshold };
 })();
 
-async function loadEmbedder() {
-  const { AutoModel, AutoTokenizer } = await import(LIB);
-  const { embed_repo: repo, max_tokens } = scanner.meta;
+function progress(what) {
   const files = {};
-  const progress_callback = (p) => {
+  return (p) => {
     if (p.status !== "progress" || !p.total) return;
     files[p.file] = [p.loaded, p.total];
     const all = Object.values(files);
-    postMessage({ progress: { loaded: all.reduce((s, f) => s + f[0], 0), total: all.reduce((s, f) => s + f[1], 0) } });
+    postMessage({ progress: { what, loaded: all.reduce((s, f) => s + f[0], 0), total: all.reduce((s, f) => s + f[1], 0) } });
   };
+}
+
+// The document reader: 23 MB, kept with this page.
+async function loadReader() {
+  if (scanner.read) return;
+  const { AutoModelForSequenceClassification, PreTrainedTokenizer, env } = await import(LIB);
+  env.allowLocalModels = true;
+  env.localModelPath = base.href;
+  const json = (f) => fetch(new URL(`reader/${f}`, base)).then((r) => r.json());
+  const [words, config, model] = await Promise.all([
+    json("tokenizer.json"),
+    json("tokenizer_config.json"),
+    AutoModelForSequenceClassification.from_pretrained("reader", { local_files_only: true, dtype: "q8", device: "wasm", progress_callback: progress("document reader") }),
+  ]);
+  const tok = new PreTrainedTokenizer(words, config); // AutoTokenizer would ask the Hugging Face Hub first
+  scanner.read = async (texts) => {
+    const out = [];
+    for (let i = 0; i < texts.length; i += 8) {
+      const { logits } = await model(tok(texts.slice(i, i + 8), { padding: true, truncation: true, max_length: scanner.meta.reader_tokens }));
+      out.push(...Array.from(logits.data, Number));
+    }
+    return out;
+  };
+}
+
+async function loadEmbedder() {
+  const { AutoModel, AutoTokenizer } = await import(LIB);
+  const { embed_repo: repo, max_tokens } = scanner.meta;
+  const progress_callback = progress("language model");
   const [tok, model] = await Promise.all([
     AutoTokenizer.from_pretrained(repo, { progress_callback }),
     AutoModel.from_pretrained(repo, { dtype: "q8", device: "wasm", progress_callback }),
@@ -54,6 +81,7 @@ async function loadEmbedder() {
 const actions = {
   ready: () => ready,
   load: loadEmbedder,
+  reader: loadReader,
   scan: (text) => scanner.scan(text),
   document: (text) => scanner.scanDocument(text),
   score: async (text) => (await scanner.scan(text, false)).score,

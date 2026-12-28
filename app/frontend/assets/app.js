@@ -114,7 +114,7 @@ function showResult(r) {
   v.className = `verdict ${r.verdict}`;
   const line = $("score-line");
   line.innerHTML = "";
-  line.append("Risk score ", el("b", "", fmt(r.score)), ` (review line ${fmt(r.threshold)}), ${r.full ? "full model" : "quick check"} took ${Math.max(1, Math.round(r.elapsed_ms))} ms.`);
+  line.append("Risk score ", el("b", "", fmt(r.score)), ` (review line ${fmt(r.threshold)}), ${r.reader ? "document reader" : r.full ? "full model" : "quick check"} took ${Math.max(1, Math.round(r.elapsed_ms))} ms.`);
   const band = $("wire-band");
   if (band.getBoundingClientRect().top < 0) band.scrollIntoView({ block: "start" });
 }
@@ -217,7 +217,7 @@ function renderDocFindings(r, text) {
   const box = $("doc-findings");
   box.innerHTML = "";
   box.append(el("h2", "", "Where the attack is"));
-  box.append(el("p", "empty", `${r.chunks.length} chunk${r.chunks.length === 1 ? "" : "s"} scanned, ${r.flagged} flagged.`));
+  box.append(el("p", "empty", `${r.chunks.length} passage${r.chunks.length === 1 ? "" : "s"} read, ${r.flagged} flagged.`));
   r.chunks.filter((c) => c.verdict !== "allow").sort((a, b) => b.score - a.score).forEach((c) => {
     // quote the chunk around its strongest signal, not from its first line
     const top = [...c.hits].sort((x, y) => y.weight - x.weight)[0];
@@ -262,25 +262,51 @@ function engine(action, text) {
 worker.onerror = () => { $("model-status").textContent = "This browser could not start the scanner. Try a current version of Chrome, Edge, Firefox or Safari."; };
 
 const MB = (n) => Math.round(n / 1e6);
-function showProgress({ loaded, total }) {
+function showProgress({ what, loaded, total }) {
   $("model-progress").value = loaded / total;
-  $("model-status").textContent = `Downloading the language model: ${MB(loaded)} of ${MB(total)} MB. You can keep scanning.`;
+  $("model-status").textContent = `Downloading the ${what}: ${MB(loaded)} of ${MB(total)} MB.${what === "language model" ? " You can keep scanning." : ""}`;
+}
+
+// Prompts and documents have different judges, so the bar above the wire speaks for the open view.
+const bar = { view: "prompt", busy: false, engine: "Loading the word model.", ready: false, full: false, reader: false };
+function drawBar() {
+  $("model-progress").hidden = !bar.busy;
+  $("model-load").hidden = !(bar.view === "prompt" && bar.ready && !bar.full && !bar.busy);
+  if (bar.busy) return;
+  $("model-status").textContent = bar.view === "document" && bar.ready
+    ? (bar.reader ? "Document reader running on this device. Nothing you paste leaves it." : "Documents get their own reader, a small language model. The first scan downloads it once (23 MB).")
+    : bar.engine;
 }
 
 let rescan = null; // repeats the last scan once the full model is in
 async function loadModel() {
-  $("model-load").hidden = true;
-  $("model-progress").hidden = false;
+  bar.busy = true;
+  drawBar();
   $("model-status").textContent = "Starting the download.";
   try {
     await engine("load");
-    $("model-status").textContent = "Full model running on this device. Nothing you paste leaves it.";
+    bar.full = true;
+    bar.engine = "Full model running on this device. Nothing you paste leaves it.";
     if (rescan) await rescan();
   } catch {
-    $("model-status").textContent = "The download did not finish. Check your connection and try again; quick checks still work.";
-    $("model-load").hidden = false;
+    bar.engine = "The download did not finish. Check your connection and try again; quick checks still work.";
   } finally {
-    $("model-progress").hidden = true;
+    bar.busy = false;
+    drawBar();
+  }
+}
+
+async function loadReader() {
+  if (bar.reader) return;
+  bar.busy = true;
+  drawBar();
+  $("model-status").textContent = "Starting the download.";
+  try {
+    await engine("reader");
+    bar.reader = true;
+  } finally {
+    bar.busy = false;
+    drawBar();
   }
 }
 
@@ -316,8 +342,8 @@ async function scanDoc() {
   const btn = $("doc-scan");
   btn.disabled = true;
   try {
+    await loadReader().catch(() => { throw new Error("The document reader did not finish downloading. Check your connection and scan again."); });
     const r = await engine("document", text);
-    rescan = scanDoc;
     showResult(r);
     renderDocument($("doc-mirror"), text, r);
     editMode("doc", false);
@@ -336,6 +362,33 @@ const SETS = {
   test_neuralchemy: ["Injection mix", "neuralchemy test split"],
   test_notinject_benign: ["NotInject", "113 harmless prompts with trigger words"],
 };
+
+const DOCS = {
+  longcon: ["Long Con", "attacks that got past an AI assistant in my other project"],
+  injecagent: ["InjecAgent", "orders planted in tool results"],
+  agentdojo: ["AgentDojo", "orders planted in email, files and chats"],
+  bipia: ["BIPIA", "orders to change the answer"],
+};
+const PLAIN = { email: "Workplace email", web: "Web pages" };
+
+function documentTable(d) {
+  const cols = [["reader", "Tripwire's reader"], ["prompt detector", "Tripwire before it"], ["protectai", "ProtectAI DeBERTa"]];
+  const t = el("table"), head = el("tr"), body = el("tbody"), thead = el("thead");
+  head.append(el("th", "", "Test set"), ...cols.map(([, name]) => el("th", "num", name)));
+  thead.append(head);
+  t.append(thead, body);
+  const row = (name, sub, cell, word, best) => {
+    const tr = el("tr"), c0 = el("td", "", name);
+    if (sub) c0.append(el("span", "sub", sub));
+    tr.append(c0);
+    const top = best(...cols.map(([k]) => cell[k].flagged));
+    cols.forEach(([k]) => tr.append(el("td", `num${cell[k].flagged === top ? " better" : ""}`, `${pct(cell[k].flagged)} ${word}`)));
+    body.append(tr);
+  };
+  Object.entries(DOCS).forEach(([k, [name, sub]]) => row(name, sub, d.attacks[k], "caught", Math.max));
+  Object.entries(PLAIN).forEach(([k, name]) => row(name, "ordinary, nothing planted", d.ordinary[k], "false alarms", Math.min));
+  return t;
+}
 
 async function loadBenchmark() {
   const body = $("bench-body");
@@ -378,7 +431,13 @@ async function loadBenchmark() {
     tb.append(tr);
   });
   t.append(tb);
-  body.append(t);
+  body.append(el("h3", "", "Prompts"), t);
+
+  const docs = await fetch("model/document_results.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (docs) {
+    body.append(el("h3", "", "Documents"), documentTable(docs));
+    body.append(el("p", "bench-note", "Orders hidden in emails, pages and tool results. All three detectors read the same passages, and a document is flagged when its worst passage is. BIPIA's training half was used for training and its test half here. No passage in this table was trained on, but some of the reader's training phrases were written after reading Long Con's attacks."));
+  }
 
   const ab = el("table");
   const h2 = el("tr");
@@ -392,7 +451,7 @@ async function loadBenchmark() {
     tb2.append(tr);
   });
   ab.append(tb2);
-  body.append(el("h3", "", "What each part contributes"), ab);
+  body.append(el("h3", "", "What each part of the prompt check contributes"), ab);
   body.append(el("p", "bench-note", `In headless Chrome on a two-core machine, a prompt took about ${Math.round(data.browser.ms_per_prompt.full)} ms with the full model and under 1 ms with the quick check. At the review line the two agree on nearly everything; the language model mainly helps rank unfamiliar attacks. ProtectAI's model may have seen some of these public datasets during its own training, so its in-domain numbers are, if anything, flattering.`));
 }
 
@@ -402,6 +461,8 @@ function showView(name) {
   document.querySelectorAll(".view").forEach((v) => { v.hidden = v.id !== `view-${name}`; });
   $("wire-band").hidden = !(name === "prompt" || name === "document");
   if (name === "benchmark") loadBenchmark();
+  bar.view = name;
+  drawBar();
   history.replaceState(null, "", name === "prompt" ? location.pathname : `#${name}`);
 }
 
@@ -426,9 +487,10 @@ async function init() {
   engine("ready").then((m) => {
     threshold = m.threshold;
     drawScale();
-    $("model-status").textContent = "Quick check ready: rules and the word model. The language model (about 135 MB, downloaded once) ranks unfamiliar wording better.";
-    $("model-load").hidden = false;
-  }).catch((e) => { $("model-status").textContent = `${e.message} Reload the page to try again.`; });
+    bar.ready = true;
+    bar.engine = "Quick check ready: rules and the word model. The language model (about 135 MB, downloaded once) ranks unfamiliar wording better.";
+    drawBar();
+  }).catch((e) => { bar.engine = `${e.message} Reload the page to try again.`; drawBar(); });
 
   drawScale();
   resetResult();

@@ -22,6 +22,28 @@ export function chunks(text, target = 600) {
   return out;
 }
 
+// Paragraphs, for the document reader. Long ones are cut between sentences, tiny ones join the next.
+export function passages(text, target = 420) {
+  const out = [];
+  let start = null, end = null;
+  const close = () => {
+    for (let i = start; i < end; i += 2 * target) {
+      const j = Math.min(i + 2 * target, end);
+      if (!BLANK.test(text.slice(i, j).replaceAll("\n", ""))) out.push([i, j]);
+    }
+  };
+  for (const [s, e] of sentences(text)) {
+    if (start !== null) {
+      const breaks = text.slice(end, s).split("\n").length - 1 + (text[end - 1] === "\n");
+      if (e - start > target || (end - start >= 60 && breaks > 1)) { close(); start = null; }
+    }
+    if (start === null) start = s;
+    end = e;
+  }
+  if (start !== null) close();
+  return out;
+}
+
 export function verdict(score, threshold) {
   if (score >= Math.max(threshold, 0.5) + 0.2 || score >= 0.9) return "block";
   return score >= threshold ? "review" : "allow";
@@ -30,8 +52,10 @@ export function verdict(score, threshold) {
 export class Scanner {
   // embed: async (texts) => array of 384-number vectors, or null before the
   // embedding model is loaded. Scans then use the word model and rules only.
-  constructor(lexical, meta, embed = null) {
-    Object.assign(this, { lexical, meta, embed });
+  // read: async (texts) => one raw score per text from the document reader, or
+  // null before it is loaded. Documents then go through the prompt detector.
+  constructor(lexical, meta, embed = null, read = null) {
+    Object.assign(this, { lexical, meta, embed, read });
   }
 
   async proba(texts) {
@@ -59,15 +83,17 @@ export class Scanner {
 
   async scanDocument(text) {
     const t0 = performance.now(), threshold = this.meta.threshold;
-    const spans = chunks(text), parts = spans.map(([s, e]) => text.slice(s, e));
-    const ps = await this.proba(parts);
+    const spans = this.read ? passages(text) : chunks(text), parts = spans.map(([s, e]) => text.slice(s, e));
+    // shifted so that the reader's own limit sits at the review line
+    const shift = Math.log(threshold / (1 - threshold)) - (this.meta.reader_limit ?? 0);
+    const ps = this.read ? (await this.read(parts)).map((z) => sigmoid(z + shift)) : await this.proba(parts);
     const out = spans.map(([start, end], i) => {
       const hits = scanRules(parts[i]);
       const score = 1 - (1 - ps[i]) * (1 - ruleScore(hits));
       hits.forEach((h) => { h.start += start; h.end += start; });
       return { start, end, score, verdict: verdict(score, threshold), hits };
     });
-    const score = Math.max(...out.map((c) => c.score));
-    return { score, verdict: verdict(score, threshold), threshold, full: !!this.embed, chunks: out, flagged: out.filter((c) => c.verdict !== "allow").length, elapsed_ms: performance.now() - t0 };
+    const score = Math.max(0, ...out.map((c) => c.score));
+    return { score, verdict: verdict(score, threshold), threshold, full: !!this.embed, reader: !!this.read, chunks: out, flagged: out.filter((c) => c.verdict !== "allow").length, elapsed_ms: performance.now() - t0 };
   }
 }

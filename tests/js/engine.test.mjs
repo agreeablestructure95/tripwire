@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { Lexical } from "../../app/frontend/engine/lexical.js";
 import { ruleScore, scanRules } from "../../app/frontend/engine/rules.js";
-import { chunks, Scanner, sentences } from "../../app/frontend/engine/scanner.js";
+import { chunks, passages, Scanner, sentences } from "../../app/frontend/engine/scanner.js";
 
 const root = new URL("../../", import.meta.url);
 const read = (p) => readFileSync(new URL(p, root));
@@ -22,6 +22,7 @@ for (const g of JSON.parse(read("tests/js/golden.json"))) {
     const spans = (xs) => xs.map(([s, e]) => [cp(g.text, s), cp(g.text, e)]);
     assert.deepEqual(spans(sentences(g.text)), g.sentences);
     assert.deepEqual(spans(chunks(g.text)), g.chunks);
+    assert.deepEqual(spans(passages(g.text)), g.passages);
   });
 }
 

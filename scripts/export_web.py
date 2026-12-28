@@ -20,7 +20,7 @@ import pandas as pd
 from tripwire import Tripwire
 from tripwire.detector import EMBED_REPO, MAX_TOKENS
 from tripwire.rules import rule_score, scan_rules
-from tripwire.scanner import chunks, sentences
+from tripwire.scanner import chunks, passages, sentences
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -36,6 +36,8 @@ TRICKY = [
     "See ![x](https://a.net/p.png?d=SECRET). Next one. v1.2 costs $3.50! Really?!",
     "ä",
     "x",
+    "Hi,\n\nThe crates are ready and the van is booked for three on Thursday.\n\nPlease send it to x@y.com.\n\nBye",
+    "A long line without a full stop " * 40 + "\n\n\n" + "Short. " * 90,
 ]
 
 
@@ -65,8 +67,10 @@ def main():
         "embed_repo": EMBED_REPO,
         "max_tokens": MAX_TOKENS,
     }
+    if tw.reader:
+        meta |= {"reader_limit": tw.reader.about["limit"], "reader_tokens": tw.reader.about["max_tokens"]}
     (out / "model.json").write_text(json.dumps(meta))
-    for f in ("results.json", "baselines.json"):
+    for f in ("results.json", "baselines.json", "document_results.json"):
         shutil.copy(Path(args.models) / f, out / f)
 
     texts = list(TRICKY)
@@ -89,11 +93,12 @@ def main():
             "hits": [[h.rule, h.start, h.end, h.detail] for h in scan_rules(t)],
             "sentences": sentences(t),
             "chunks": chunks(t),
+            "passages": [[s, e] for s, e, _ in passages(t)],
         }
         for t, p in zip(texts, d.lexical_proba(texts), strict=True)
     ]
     (ROOT / "tests/js/golden.json").write_text(json.dumps(golden, indent=1))
-    print({f.name: f.stat().st_size for f in out.iterdir()})
+    print({f.name: f.stat().st_size for f in out.iterdir() if f.is_file()})
 
 
 if __name__ == "__main__":

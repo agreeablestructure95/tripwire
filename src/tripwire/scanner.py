@@ -5,9 +5,10 @@ the learned detector with the rule layer and, for long inputs, scores each
 sentence so the most suspicious ones can be highlighted.
 
 `Tripwire.scan_document(text)` is for indirect input: web pages, emails or
-retrieved chunks about to be placed in a model's context. Attacks there are
-usually a few sentences buried in normal text, so the document is split into
-chunks and judged by its worst chunk rather than its average.
+retrieved chunks about to be placed in a model's context. An attack there is
+usually one polite order buried in normal text, so the document is split into
+passages, a reader trained for exactly that judges each one, and the worst
+passage decides. Without the reader's files it falls back to the prompt detector.
 """
 
 from __future__ import annotations
@@ -15,10 +16,12 @@ from __future__ import annotations
 import re
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
 from .detector import Detector
+from .reader import Reader
 from .rules import Hit, rule_score, scan_rules
 
 # a full stop inside a URL, a number or a file name ("pixel.png?d=1") is not a sentence end
@@ -82,10 +85,13 @@ def verdict(score: float, threshold: float) -> str:
 @dataclass
 class Tripwire:
     detector: Detector
+    reader: Reader | None = None
 
     @classmethod
     def load(cls, path: str) -> Tripwire:
-        return cls(Detector.load(path))
+        """`path` is the prompt detector. The document reader is the folder `reader` beside it."""
+        folder = Path(path).parent / "reader"
+        return cls(Detector.load(path), Reader(folder) if (folder / "reader.json").exists() else None)
 
     def _combine(self, model_p: float, hits: list[Hit]) -> float:
         # Rules add evidence; they never lower a high model score.
@@ -126,10 +132,10 @@ class Tripwire:
     def scan_document(self, text: str) -> dict:
         t0 = time.perf_counter()
         text = text[:200000]
-        spans = chunks(text)
-        parts = [text[s:e] for s, e in spans]
-        ps = self.detector.proba(parts)
         th = self.detector.threshold
+        spans = [(s, e) for s, e, _ in passages(text)] if self.reader else chunks(text)
+        parts = [text[s:e] for s, e in spans]
+        ps = self.reader.proba(parts, th) if self.reader else self.detector.proba(parts)
         out = []
         for (s, e), p, part in zip(spans, ps, parts, strict=True):
             hits = scan_rules(part)
