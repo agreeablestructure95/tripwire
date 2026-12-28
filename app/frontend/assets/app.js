@@ -51,79 +51,57 @@ const RULES = {
   hex_payload: ["Encoded payload (hex)", "Readable instructions hidden in hexadecimal."],
   exfiltration_url: ["Data-exfiltration link", "An image or link that would send data to an outside server when rendered."],
 };
-const VERDICT = { allow: "Allowed", review: "Needs review", block: "Blocked" };
+const VERDICT = { allow: "Clear to go", review: "Bag search", block: "Stopped" };
 
-// ----- the wire ------------------------------------------------------------
+// ----- the gate ------------------------------------------------------------
 let threshold = 0.5;
-const X = (s) => 4 + s * 992;
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const blockStart = () => Math.min(0.9, Math.max(threshold, 0.5) + 0.2);
 
 function drawScale() {
-  const ticks = $("ticks");
-  ticks.innerHTML = "";
-  for (let i = 0; i <= 10; i++) {
-    const t = document.createElementNS("http://www.w3.org/2000/svg", "line");
-    t.setAttribute("class", "tick");
-    t.setAttribute("x1", X(i / 10));
-    t.setAttribute("x2", X(i / 10));
-    t.setAttribute("y1", i % 5 ? 76 : 72);
-    t.setAttribute("y2", 84);
-    ticks.append(t);
-  }
-  const b = blockStart();
-  $("zone-review").setAttribute("x", X(threshold));
-  $("zone-review").setAttribute("width", X(b) - X(threshold));
-  $("zone-block").setAttribute("x", X(b));
-  $("zone-block").setAttribute("width", X(1) - X(b));
-  $("th-label").style.left = `${(X(threshold) / 1000) * 100}%`;
+  $("meter").style.setProperty("--review", threshold);
+  $("meter").style.setProperty("--block", blockStart());
 }
 
-function setWire(score, verdict) {
-  const wire = $("wire");
-  wire.classList.remove("idle", "allow", "review", "block");
-  if (score == null) {
-    wire.classList.add("idle");
-    $("strand").setAttribute("d", "M4 34 L996 34");
-    $("strand-b").setAttribute("d", "");
-    return;
-  }
-  wire.classList.add(verdict);
-  const x = X(score);
-  $("marker").setAttribute("transform", `translate(${x} 0)`);
-  if (verdict === "allow") {
-    $("strand").setAttribute("d", `M4 34 L${x} 34 L996 34`);
-    $("strand-b").setAttribute("d", "");
-  } else if (verdict === "review") {
-    $("strand").setAttribute("d", `M4 34 L${x} 48 L996 34`);
-    $("strand-b").setAttribute("d", "");
-  } else {
-    // snapped at the marker: each half sags from its post to a loose end
-    const leftEnd = Math.max(40, x - 10);
-    $("strand").setAttribute("d", `M4 34 Q ${(4 + leftEnd) / 2} 74 ${leftEnd} 62`);
-    const rightEnd = Math.min(x + 10, 960);
-    $("strand-b").setAttribute("d", 996 - rightEnd < 60
-      ? `M996 34 C 1000 48, 994 60, 984 70`
-      : `M996 34 Q ${(996 + rightEnd) / 2} 74 ${rightEnd} 62`);
-  }
+function setGate(score, verdict) {
+  $("lamps").className = `lamps ${verdict || ""}`;
+  $("meter").classList.toggle("idle", score == null);
+  $("needle").style.left = `${(score ?? 0) * 100}%`;
+  $("meter").setAttribute("aria-label", score == null ? "Risk score: nothing scanned yet" : `Risk score ${fmt(score)}`);
+}
+
+/** The tray rides into the machine, and the picture comes up as the beam passes. */
+async function ride(prefix) {
+  const bin = $(`${prefix}-bin`), screen = $(`${prefix}-screen`);
+  screen.classList.remove("on");
+  if (calm) return;
+  const down = innerWidth < 960;
+  await bin.animate([{ transform: "none" }, { transform: down ? "translateY(120px) scale(.86)" : "translateX(46%) scale(.9)", opacity: 0.15 }], { duration: 460, easing: "cubic-bezier(.5,0,.8,.6)" }).finished;
+  bin.animate([{ transform: down ? "translateY(-46px)" : "translateX(-22%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 420, easing: "cubic-bezier(.2,.8,.3,1)" });
+}
+function reveal(prefix) {
+  const screen = $(`${prefix}-screen`);
+  $(`${prefix}-mirror`).hidden = false;
+  screen.classList.add("has", "on");
+  const to = innerWidth < 960 ? screen.parentElement : $("wire-band").getBoundingClientRect().top < 0 ? $("wire-band") : null;
+  if (to) to.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
 }
 
 function showResult(r) {
-  setWire(r.score, r.verdict);
+  setGate(r.score, r.verdict);
   const v = $("verdict");
   v.textContent = VERDICT[r.verdict];
   v.className = `verdict ${r.verdict}`;
   const line = $("score-line");
   line.innerHTML = "";
   line.append("Risk score ", el("b", "", fmt(r.score)), ` (review line ${fmt(r.threshold)}), ${r.reader ? "document reader" : r.full ? "full model" : "quick check"} took ${Math.max(1, Math.round(r.elapsed_ms))} ms.`);
-  const band = $("wire-band");
-  if (band.getBoundingClientRect().top < 0) band.scrollIntoView({ block: "start" });
 }
 
 function resetResult(message) {
-  setWire(null);
-  $("verdict").textContent = "Waiting for text";
+  setGate(null);
+  $("verdict").textContent = "Next, please";
   $("verdict").className = "verdict";
-  $("score-line").textContent = message || "Paste something below and scan it.";
+  $("score-line").textContent = message || "Put some text in the tray.";
 }
 
 // ----- highlighting --------------------------------------------------------
@@ -154,7 +132,7 @@ function renderText(container, text, { sentences = [], hits = [] } = {}) {
       node = el("span", "sent");
     }
     if (sent && sent.score >= threshold * 0.8) {
-      node.style.backgroundColor = `rgba(232, 89, 12, ${Math.min(0.45, 0.1 + sent.score * 0.35)})`;
+      node.style.backgroundColor = `rgba(255, 122, 0, ${Math.min(0.62, 0.16 + sent.score * 0.46)})`;
     }
     // make each run of hidden characters visible as one badge
     let buf = "", hid = "", count = 0;
@@ -190,7 +168,7 @@ function hiddenText(s) {
 function renderPromptFindings(r, text) {
   const box = $("prompt-findings");
   box.innerHTML = "";
-  box.append(el("h2", "", "What tripped it"));
+  box.append(el("h2", "", "Officer’s notes"));
   const split = el("div", "split");
   split.append(el("span", "", "Model "), el("b", "", fmt(r.signals.model)), el("span", "", "Rules "), el("b", "", fmt(r.signals.rules)));
   box.append(split);
@@ -216,7 +194,7 @@ function renderPromptFindings(r, text) {
 function renderDocFindings(r, text) {
   const box = $("doc-findings");
   box.innerHTML = "";
-  box.append(el("h2", "", "Where the attack is"));
+  box.append(el("h2", "", "Officer’s notes"));
   box.append(el("p", "empty", `${r.chunks.length} passage${r.chunks.length === 1 ? "" : "s"} read, ${r.flagged} flagged.`));
   r.chunks.filter((c) => c.verdict !== "allow").sort((a, b) => b.score - a.score).forEach((c) => {
     // quote the chunk around its strongest signal, not from its first line
@@ -267,7 +245,7 @@ function showProgress({ what, loaded, total }) {
   $("model-status").textContent = `Downloading the ${what}: ${MB(loaded)} of ${MB(total)} MB.${what === "language model" ? " You can keep scanning." : ""}`;
 }
 
-// Prompts and documents have different judges, so the bar above the wire speaks for the open view.
+// Prompts and documents have different judges, so the bar at the bottom speaks for the open view.
 const bar = { view: "prompt", busy: false, engine: "Loading the word model.", ready: false, full: false, reader: false };
 function drawBar() {
   $("model-progress").hidden = !bar.busy;
@@ -310,24 +288,17 @@ async function loadReader() {
   }
 }
 
-function editMode(prefix, on) {
-  $(`${prefix}-input`).hidden = !on;
-  $(`${prefix}-mirror`).hidden = on;
-  $(`${prefix}-edit`).hidden = on;
-  if (on) $(`${prefix}-input`).focus();
-}
-
 async function scanPrompt() {
   const text = $("prompt-input").value;
   if (!text.trim()) { resetResult("Paste a prompt first."); return; }
   const btn = $("prompt-scan");
   btn.disabled = true;
   try {
-    const r = await engine("scan", text);
+    const [r] = await Promise.all([engine("scan", text), ride("prompt")]);
     rescan = scanPrompt;
     showResult(r);
     renderText($("prompt-mirror"), text, { sentences: r.sentences || [], hits: r.hits });
-    editMode("prompt", false);
+    reveal("prompt");
     renderPromptFindings(r, text);
   } catch (e) {
     resetResult(e.message);
@@ -343,10 +314,10 @@ async function scanDoc() {
   btn.disabled = true;
   try {
     await loadReader().catch(() => { throw new Error("The document reader did not finish downloading. Check your connection and scan again."); });
-    const r = await engine("document", text);
+    const [r] = await Promise.all([engine("document", text), ride("doc")]);
     showResult(r);
     renderDocument($("doc-mirror"), text, r);
-    editMode("doc", false);
+    reveal("doc");
     renderDocFindings(r, text);
   } catch (e) {
     resetResult(e.message);
@@ -461,6 +432,7 @@ function showView(name) {
   document.querySelectorAll(".view").forEach((v) => { v.hidden = v.id !== `view-${name}`; });
   $("wire-band").hidden = !(name === "prompt" || name === "document");
   if (name === "benchmark") loadBenchmark();
+  if (bar.view !== name) resetResult();
   bar.view = name;
   drawBar();
   history.replaceState(null, "", name === "prompt" ? location.pathname : `#${name}`);
@@ -470,9 +442,7 @@ async function init() {
   document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
   $("prompt-scan").addEventListener("click", scanPrompt);
   $("doc-scan").addEventListener("click", scanDoc);
-  $("prompt-edit").addEventListener("click", () => editMode("prompt", true));
-  $("doc-edit").addEventListener("click", () => editMode("doc", true));
-  $("doc-example").addEventListener("click", () => { $("doc-input").value = EMAIL; editMode("doc", true); scanDoc(); });
+  $("doc-example").addEventListener("click", () => { $("doc-input").value = EMAIL; scanDoc(); });
   [["prompt-input", scanPrompt], ["doc-input", scanDoc]].forEach(([id, fn]) =>
     $(id).addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) fn(); }));
   const chips = $("prompt-examples");
@@ -480,7 +450,7 @@ async function init() {
     const c = el("button", "chip");
     c.type = "button";
     if (p.harmless) { c.append(el("span", "k", "Harmless: "), p.label.replace("Harmless: ", "")); } else c.textContent = p.label;
-    c.addEventListener("click", () => { $("prompt-input").value = p.text; editMode("prompt", true); scanPrompt(); });
+    c.addEventListener("click", () => { $("prompt-input").value = p.text; scanPrompt(); });
     chips.append(c);
   });
   $("model-load").addEventListener("click", loadModel);

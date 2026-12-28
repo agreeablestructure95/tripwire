@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tripwire: catch prompt injection before it reaches your model</title>
   <meta name="description" content="Scan prompts and documents for prompt injection, jailbreaks, hidden characters and data-exfiltration links. Runs on your own device. Open source.">
-  <link rel="preload" href="assets/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <meta name="theme-color" content="#ffcb05">
+  <link rel="preload" href="assets/fonts/istok-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/styles.css">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 18 L13 18 L16 12 L19 18 L30 18' fill='none' stroke='%23E8590C' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23ffcb05'/%3E%3Cpath d='M2 18 L13 18 L16 12 L19 18 L30 18' fill='none' stroke='%23111' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="canonical" href="https://agreeablestructure95.github.io/tripwire/">
   <meta property="og:title" content="Tripwire">
   <meta property="og:description" content="Catch prompt injection, hidden characters and data-stealing links before a language model reads them.">
@@ -18,85 +19,53 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Tripwire","url":"https://agreeablestructure95.github.io/tripwire/","description":"Catch prompt injection, hidden characters and data-stealing links before a language model reads them.","applicationCategory":"DeveloperApplication","operatingSystem":"Any","isAccessibleForFree":true,"author":{"@type":"Person","name":"Siddharth T. Selvan","url":"https://agreeablestructure95.github.io/"},"sameAs":"https://github.com/agreeablestructure95/tripwire"}</script>
 </head>
 <body>
-  <header class="top">
-    <a class="brand" href="./" aria-label="Tripwire home">
-      <svg viewBox="0 0 40 16" aria-hidden="true"><path d="M1 11 H15 L20 4 L25 11 H39"/></svg>
-      Tripwire
-    </a>
-    <p class="lede">Catch prompt injection before it reaches your model.</p>
+  <header class="sign">
+    <a class="brand" href="./" aria-label="Tripwire home"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="5"/><path d="M5 29h11l6-14 7 22 5-8h9"/></svg>Tripwire</a>
+    <p>All text through security, please. Hidden orders to your AI get stopped here.</p>
     <nav class="tabs" role="tablist" aria-label="Views">
-      <button role="tab" aria-selected="true" data-view="prompt" id="tab-prompt">Check a prompt</button>
-      <button role="tab" aria-selected="false" data-view="document" id="tab-document">Check a document</button>
-      <button role="tab" aria-selected="false" data-view="benchmark" id="tab-benchmark">Benchmark</button>
-      <button role="tab" aria-selected="false" data-view="api" id="tab-api">Use it in your app</button>
+      <button role="tab" aria-selected="true" data-view="prompt" id="tab-prompt"><b>A</b>Check a prompt</button>
+      <button role="tab" aria-selected="false" data-view="document" id="tab-document"><b>B</b>Check a document</button>
+      <button role="tab" aria-selected="false" data-view="benchmark" id="tab-benchmark"><b>C</b>Test results</button>
+      <button role="tab" aria-selected="false" data-view="api" id="tab-api"><b>D</b>Use it in your app</button>
     </nav>
   </header>
 
-  <div class="model-bar" id="model-bar">
-    <p id="model-status" role="status">Loading the word model.</p>
-    <button class="btn btn-quiet" id="model-load" type="button" hidden>Add the language model</button>
-    <progress id="model-progress" max="1" value="0" hidden aria-label="Download progress"></progress>
-  </div>
-
-  <!-- the wire: shared by both scan views -->
-  <section class="wire-band" id="wire-band" aria-live="polite">
-    <div class="wire-head">
-      <p class="verdict" id="verdict">Waiting for text</p>
-      <p class="score-line" id="score-line">Paste something below and scan it.</p>
-    </div>
-    <svg class="wire" id="wire" viewBox="0 0 1000 90" preserveAspectRatio="none" role="img" aria-label="Risk score">
-      <line class="axis" x1="0" y1="80" x2="1000" y2="80"/>
-      <g id="ticks"></g>
-      <rect class="zone-review" id="zone-review" y="76" height="8"/>
-      <rect class="zone-block" id="zone-block" y="76" height="8"/>
-      <path class="post" d="M4 20 V50 M996 20 V50"/>
-      <path class="strand" id="strand" d="M4 34 L996 34"/>
-      <path class="strand strand-b" id="strand-b" d=""/>
-      <g id="marker" class="marker"><line y1="14" y2="74"/><circle cy="34" r="7"/></g>
-    </svg>
-    <div class="wire-scale"><span>0</span><span id="th-label">review line</span><span>1</span></div>
+  <section class="gate" id="wire-band" aria-live="polite">
+    <div class="lamps" id="lamps" aria-hidden="true"><i class="allow"></i><i class="review"></i><i class="block"></i></div>
+    <div><p class="verdict" id="verdict">Next, please</p><p class="score-line" id="score-line">Put some text in the tray.</p></div>
+    <div class="meter" id="meter" role="img" aria-label="Risk score"><i id="needle"></i><span id="th-label">Search</span></div>
   </section>
 
   <main>
     <section class="view" id="view-prompt" role="tabpanel" aria-labelledby="tab-prompt">
-      <div class="work">
-        <div class="pane">
-          <label class="pane-title" for="prompt-input">Prompt, as a user would send it</label>
-          <textarea id="prompt-input" spellcheck="false" placeholder="Paste a prompt here."></textarea>
-          <div class="mirror" id="prompt-mirror" hidden></div>
-          <div class="pane-actions">
-            <button class="btn" id="prompt-scan" type="button">Scan prompt</button>
-            <button class="btn btn-quiet" id="prompt-edit" type="button" hidden>Edit text</button>
-            <span class="hint">Ctrl + Enter also scans.</span>
-          </div>
-          <div class="examples">
-            <p>Try one:</p>
-            <div class="chips" id="prompt-examples"></div>
-          </div>
+      <div class="lane">
+        <div class="belt">
+          <div class="bin" id="prompt-bin"><label for="prompt-input">Prompt, as a user would send it</label><textarea id="prompt-input" spellcheck="false" placeholder="Put a prompt in the tray."></textarea></div>
+          <div class="rollers" aria-hidden="true"></div>
+          <div class="controls"><button class="go" id="prompt-scan" type="button">Send it through</button><div class="examples"><p>Or take one from the lost property:</p><div class="chips" id="prompt-examples"></div></div></div>
         </div>
-        <aside class="findings" id="prompt-findings">
-          <h2>What tripped it</h2>
-          <p class="empty">Rule hits and the most suspicious sentences appear here after a scan.</p>
-        </aside>
+        <div class="scanner">
+          <div class="curtain" aria-hidden="true"></div>
+          <div class="screen" id="prompt-screen"><p class="standby">Nothing on the belt</p><div class="mirror" id="prompt-mirror" hidden></div><i class="beam" aria-hidden="true"></i></div>
+          <p class="legend"><span class="a"></span>Ordinary text<span class="b"></span>Suspicious<span class="c"></span>Matches a known trick</p>
+        </div>
+        <aside class="findings" id="prompt-findings"><h2>Officer’s notes</h2><p class="empty">What set off the alarm appears here after a scan.</p></aside>
       </div>
     </section>
 
     <section class="view" id="view-document" role="tabpanel" aria-labelledby="tab-document" hidden>
-      <div class="work">
-        <div class="pane">
-          <label class="pane-title" for="doc-input">Untrusted content: a web page, an email, a retrieved chunk</label>
-          <textarea id="doc-input" class="tall" spellcheck="false" placeholder="Paste content your assistant is about to read."></textarea>
-          <div class="mirror tall" id="doc-mirror" hidden></div>
-          <div class="pane-actions">
-            <button class="btn" id="doc-scan" type="button">Scan document</button>
-            <button class="btn btn-quiet" id="doc-edit" type="button" hidden>Edit text</button>
-            <button class="btn btn-quiet" id="doc-example" type="button">Load an example email</button>
-          </div>
+      <div class="lane">
+        <div class="belt">
+          <div class="bin" id="doc-bin"><label for="doc-input">Something your AI is about to read: an email, a page, a file</label><textarea id="doc-input" spellcheck="false" placeholder="Put a document in the tray."></textarea></div>
+          <div class="rollers" aria-hidden="true"></div>
+          <div class="controls"><button class="go" id="doc-scan" type="button">Send it through</button><button class="spare" id="doc-example" type="button">Use an example email</button></div>
         </div>
-        <aside class="findings" id="doc-findings">
-          <h2>Where the attack is</h2>
-          <p class="empty">A document has no business giving your assistant orders. A small reader checks every passage for one, and the worst passage decides.</p>
-        </aside>
+        <div class="scanner">
+          <div class="curtain" aria-hidden="true"></div>
+          <div class="screen" id="doc-screen"><p class="standby">Nothing on the belt</p><div class="mirror" id="doc-mirror" hidden></div><i class="beam" aria-hidden="true"></i></div>
+          <p class="legend"><span class="a"></span>Ordinary text<span class="b"></span>Suspicious<span class="c"></span>Matches a known trick</p>
+        </div>
+        <aside class="findings" id="doc-findings"><h2>Officer’s notes</h2><p class="empty">A document has no business giving your assistant orders. A small reader checks every passage for one, and the worst passage decides.</p></aside>
       </div>
     </section>
 
@@ -131,6 +100,11 @@ curl -s localhost:7860/api/scan \
     </section>
   </main>
 
+  <div class="staff" id="model-bar">
+    <p id="model-status" role="status">Loading the word model.</p>
+    <button class="spare" id="model-load" type="button" hidden>Call the specialist (135 MB)</button>
+    <progress id="model-progress" max="1" value="0" hidden aria-label="Download progress"></progress>
+  </div>
   <footer class="foot">
     <p>Built by Siddharth T. Selvan. <a href="https://github.com/agreeablestructure95/tripwire">Source code</a>, <a href="https://www.linkedin.com/in/siddharth-thamarai-selvan-443687273/">LinkedIn</a>.</p>
     <p>A detector lowers risk, it does not remove it. Keep least-privilege tool access and human review for actions that matter.</p>
