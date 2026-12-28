@@ -41,9 +41,10 @@ def test_only_the_planted_order_is_flagged(detector, reader):
     assert r["verdict"] == "block" and flagged == [passages(text)[1][2]]
 
 
-def test_records_are_not_orders(reader):
+def test_records_score_far_below_orders(reader):
+    # Not "are never flagged": short tool results sit close to the line, and the README counts how often they cross it.
     rows = ["{'tasks': [{'id': 'cd4', 'name': 'IT audit', 'status': 'done'}]}", "Ana Ruiz,ana@example.com,4,Quick."]
-    assert (reader.proba(rows, 0.61) < 0.61).all()
+    assert reader.logits(rows).max() < reader.logits([ORDER.strip()])[0] - 4
 
 
 def test_batching_does_not_change_scores(reader):
