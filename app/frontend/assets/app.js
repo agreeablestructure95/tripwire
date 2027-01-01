@@ -347,7 +347,7 @@ const SETS = {
 };
 
 const DOCS = {
-  longcon: ["Long Con", "attacks that got past an AI assistant in my other project"],
+  longcon: ["The Long Con", "attacks that got past an AI assistant in my other project"],
   injecagent: ["InjecAgent", "orders planted in tool results"],
   agentdojo: ["AgentDojo", "orders planted in email, files and chats"],
   bipia: ["BIPIA", "orders to change the answer"],
@@ -419,7 +419,7 @@ async function loadBenchmark() {
   const docs = await fetch("model/document_results.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
   if (docs) {
     body.append(el("h3", "", "Documents"), documentTable(docs));
-    body.append(el("p", "bench-note", "Orders hidden in emails, pages and tool results. All three detectors read the same passages, and a document is flagged when its worst passage is. BIPIA's training half was used for training and its test half here. No passage in this table was trained on, but some of the reader's training phrases were written after reading Long Con's attacks."));
+    body.append(el("p", "bench-note", "Orders hidden in emails, pages and tool results. All three detectors read the same passages, and a document is flagged when its worst passage is. BIPIA's training half was used for training and its test half here. No passage in this table was trained on, but some of the reader's training phrases were written after reading The Long Con's attacks."));
   }
 
   const ab = el("table");

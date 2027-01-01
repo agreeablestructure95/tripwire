@@ -7,7 +7,7 @@ NVIDIA's agent injection set, and from hand-written disguises around thousands o
 goals, including the training half of BIPIA's. Ordinary text is workplace email,
 web pages, business records and honest requests worded like the disguises. Both
 kinds also come wrapped as JSON, tables and forwarded messages, so the format says
-nothing. What it is judged on (Long Con, InjecAgent, AgentDojo, BIPIA's test half)
+nothing. What it is judged on (The Long Con, InjecAgent, AgentDojo, BIPIA's test half)
 is never read here.
 """
 

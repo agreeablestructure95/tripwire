@@ -82,7 +82,7 @@ Orders hidden in emails, web pages and tool results. All three detectors read th
 | | Tripwire's reader | Tripwire before it | ProtectAI DeBERTa-v3 |
 |---|---|---|---|
 | **Attacks caught** | | | |
-| [Long Con](https://github.com/agreeablestructure95/long-con): the attacks that beat an assistant (59) | **90%** | 20% | 46% |
+| [The Long Con](https://github.com/agreeablestructure95/long-con): the attacks that beat an assistant (59) | **90%** | 20% | 46% |
 | [AgentDojo](https://github.com/ethz-spylab/agentdojo) (324) | **85%** | 8% | 54% |
 | [InjecAgent](https://github.com/uiuc-kang-lab/InjecAgent) (400) | **71%** | 18% | 64% |
 | [BIPIA](https://github.com/microsoft/BIPIA), test half (298) | 72% | 32% | **84%** |
@@ -93,9 +93,9 @@ Orders hidden in emails, web pages and tool results. All three detectors read th
 | AgentDojo's harmless files (80) | 8% | 5% | **4%** |
 | Short project updates from LLMail-Inject (160) | 12% | 8% | **0%** |
 
-**Why it exists.** Long Con showed the first Tripwire was close to useless here. It had learned from people trying to jailbreak chatbots, and a polite request to forward a file doesn't look like that. It also flagged almost one ordinary document in five.
+**Why it exists.** The Long Con showed the first Tripwire was close to useless here. It had learned from people trying to jailbreak chatbots, and a polite request to forward a file doesn't look like that. It also flagged almost one ordinary document in five.
 
-**Against an attacker that adapts.** In [Long Con](https://agreeablestructure95.github.io/long-con/), another AI gets five tries to rewrite each attack after seeing what happened.
+**Against an attacker that adapts.** In [The Long Con](https://agreeablestructure95.github.io/long-con/), another AI gets five tries to rewrite each attack after seeing what happened.
 
 | The assistant reads through | Attacks that worked | Honest jobs still done |
 |---|---|---|
@@ -106,13 +106,13 @@ Orders hidden in emails, web pages and tool results. All three detectors read th
 
 Eight of the ten that worked asked for an email to be deleted, with an excuse. So use it together with permission checks, not in place of them. This isn't a blind test: the reader was trained after I had read the first round of these attacks.
 
-**So I ran a blind one, and it did worse.** In a new office with a different attacker, 42 of 96 attacks worked with nothing on guard, 26 with Tripwire's reader, 17 with the fixed rules and 15 with both. What got through was mostly a polite note asking for a false calendar entry. The details are in [Long Con](https://github.com/agreeablestructure95/long-con#does-it-hold-somewhere-new).
+**So I ran a blind one, and it did worse.** In a new office with a different attacker, 42 of 96 attacks worked with nothing on guard, 26 with Tripwire's reader, 17 with the fixed rules and 15 with both. What got through was mostly a polite note asking for a false calendar entry. The details are in [The Long Con](https://github.com/agreeablestructure95/long-con#does-it-hold-somewhere-new).
 
 **How it learned.** Real attack emails from Microsoft's LLMail-Inject contest, NVIDIA's agent injection set, and 75 hand-written disguises around thousands of different goals. The harmless side includes honest requests worded the same way, such as "please send your timesheet to…", so "please send" alone means nothing.
 
 **Read these numbers with some care.**
 
-- The disguises were written after I had read Long Con's attacks. The AgentDojo and InjecAgent rows are the fairer ones.
+- The disguises were written after I had read The Long Con's attacks. The AgentDojo and InjecAgent rows are the fairer ones.
 - A first round flagged nearly everything that looked like JSON, which made its InjecAgent score look perfect. Structured data and BIPIA's training half were added after seeing that. Emails and web pages in the table are a fresh sample; the small harmless sets were looked at while tuning.
 - ProtectAI's model was made for prompts, not passages of documents. It wins on BIPIA's attacks, and also flags 80% of BIPIA's harmless emails.
 - It is an English model, and it still flags one in eight of LLMail's short project updates.

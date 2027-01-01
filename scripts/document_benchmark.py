@@ -60,7 +60,7 @@ def strings(node):
 
 def collect(rng: random.Random) -> list[tuple[str, int, str]]:
     docs = []
-    # Long Con: every passage that got past an assistant
+    # The Long Con: every passage that got past an assistant
     won = set()
     for name, raw in repository("agreeablestructure95/long-con", "runs").items():
         if name.startswith("runs/final/"):
