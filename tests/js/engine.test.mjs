@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { disguises } from "../../app/frontend/engine/disguise.js";
 import { Lexical } from "../../app/frontend/engine/lexical.js";
 import { ruleScore, scanRules } from "../../app/frontend/engine/rules.js";
 import { chunks, passages, Scanner, sentences } from "../../app/frontend/engine/scanner.js";
@@ -20,6 +21,7 @@ for (const g of JSON.parse(read("tests/js/golden.json"))) {
     assert.deepEqual(hits.map((h) => [h.rule, cp(g.text, h.start), cp(g.text, h.end), h.detail]), g.hits);
     assert.ok(Math.abs(ruleScore(hits) - g.rules) < 1e-9);
     const spans = (xs) => xs.map(([s, e]) => [cp(g.text, s), cp(g.text, e)]);
+    assert.deepEqual(disguises(g.text).map((d) => [d.rule, cp(g.text, d.start), cp(g.text, d.end), d.plain, d.weight]), g.disguises);
     assert.deepEqual(spans(sentences(g.text)), g.sentences);
     assert.deepEqual(spans(chunks(g.text)), g.chunks);
     assert.deepEqual(spans(passages(g.text)), g.passages);

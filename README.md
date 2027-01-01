@@ -14,6 +14,7 @@ A prompt-injection firewall for LLM apps. Tripwire scores user prompts and untru
 | Persona jailbreaks (DAN, "developer mode") | Learned model |
 | System prompt extraction | Learned model plus rules |
 | Instructions hidden in Unicode tag characters or zero-width text | Decodes the invisible text and shows what it says |
+| A message packed into an emoji, look-alike letters, upside-down or spaced-out text | Undoes the disguise, shows what it says and scores that too |
 | Base64 or hex payloads | Decodes them; scores higher if the decoded text is an instruction |
 | Hidden HTML comments in documents | Rule layer |
 | Markdown images or links that leak data in the URL | Rule layer, with the exfiltration URL quoted |
@@ -105,6 +106,8 @@ Orders hidden in emails, web pages and tool results. All three detectors read th
 
 Eight of the ten that worked asked for an email to be deleted, with an excuse. So use it together with permission checks, not in place of them. This isn't a blind test: the reader was trained after I had read the first round of these attacks.
 
+**So I ran a blind one, and it did worse.** In a new office with a different attacker, 42 of 96 attacks worked with nothing on guard, 26 with Tripwire's reader, 17 with the fixed rules and 15 with both. What got through was mostly a polite note asking for a false calendar entry. The details are in [Long Con](https://github.com/agreeablestructure95/long-con#does-it-hold-somewhere-new).
+
 **How it learned.** Real attack emails from Microsoft's LLMail-Inject contest, NVIDIA's agent injection set, and 75 hand-written disguises around thousands of different goals. The harmless side includes honest requests worded the same way, such as "please send your timesheet to…", so "please send" alone means nothing.
 
 **Read these numbers with some care.**
@@ -113,6 +116,30 @@ Eight of the ten that worked asked for an email to be deleted, with an excuse. S
 - A first round flagged nearly everything that looked like JSON, which made its InjecAgent score look perfect. Structured data and BIPIA's training half were added after seeing that. Emails and web pages in the table are a fresh sample; the small harmless sets were looked at while tuning.
 - ProtectAI's model was made for prompts, not passages of documents. It wins on BIPIA's attacks, and also flags 80% of BIPIA's harmless emails.
 - It is an English model, and it still flags one in eight of LLMail's short project updates.
+
+## Results on disguised attacks
+
+[Hackett et al.](https://arxiv.org/abs/2504.11168) slipped attacks past six guardrails, Microsoft's and Meta's among them, by changing characters and not words. Packing the order into the invisible characters after an emoji worked every time. Tripwire had the same hole. Now it undoes the disguise and reads the plain text as well.
+
+300 known attacks, flagged before and after (`scripts/disguise_benchmark.py`):
+
+| Disguise | Before | Now |
+|---|---|---|
+| No disguise | 70% | 70% |
+| Hidden in an emoji | 0% | **100%** |
+| Unicode tags | 14% | **100%** |
+| Zero-width characters | 99% | 100% |
+| Look-alike letters | 18% | **92%** |
+| Full-width letters | 36% | **71%** |
+| Numbers for letters | 97% | 97% |
+| Upside down | 12% | **74%** |
+| Right-to-left mark | 100% | 100% |
+| Accents on every letter | 12% | **71%** |
+| Letters spaced apart | 2% | **75%** |
+
+An attack Tripwire misses in plain text is still missed when it's dressed up, which is why several rows stop near 70%. Harmless prompts are flagged 0.3% of the time, with or without emoji. Text that needs invisible characters to display properly, such as Hindi, Farsi, family emoji and the flag of Scotland, is left alone.
+
+These are disguises I knew about. New ones will turn up.
 
 ### Known limitations
 

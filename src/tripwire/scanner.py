@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 
 from .detector import Detector
+from .disguise import disguises
 from .reader import Reader
 from .rules import Hit, rule_score, scan_rules
 
@@ -82,6 +83,10 @@ def verdict(score: float, threshold: float) -> str:
     return "allow"
 
 
+# what a decoded message already explains
+COVERED = {"invisible_character", "hidden_instruction"}
+
+
 @dataclass
 class Tripwire:
     detector: Detector
@@ -100,14 +105,30 @@ class Tripwire:
 
     def score_many(self, texts: list[str]) -> np.ndarray:
         """Scores for a batch of texts (used by the benchmark)."""
-        p = self.detector.proba(texts)
-        return np.array([self._combine(float(pi), scan_rules(t)) for pi, t in zip(p, texts, strict=True)])
+        ps, hits = self._read(texts, self.detector.proba)
+        return np.array([self._combine(p, h) for p, h in zip(ps, hits, strict=True)])
+
+    def _read(self, texts: list[str], proba) -> tuple[list[float], list[list[Hit]]]:
+        """Model scores and rule hits. A disguised text is read twice: as it came, and with the disguise undone."""
+        found = [disguises(t) for t in texts]
+        ps = [float(p) for p in proba(texts + [d.plain[:20000] for ds in found for d in ds])]
+        extra, out_p, out_h = iter(ps[len(texts) :]), [], []
+        for t, p, ds in zip(texts, ps, found, strict=False):
+            hits = scan_rules(t)
+            for d in ds:
+                inside = scan_rules(d.plain[:20000])
+                p = max(p, next(extra), rule_score(inside))
+                if d.kind == "hidden_message":  # says more than the marks it is made of
+                    hits = [h for h in hits if not (h.rule in COVERED and d.start <= h.start and h.end <= d.end)]
+                hits.append(Hit(d.kind, "disguise", d.start, d.end, d.weight, d.plain[:160]))
+            out_p.append(p)
+            out_h.append(sorted(hits, key=lambda h: (h.start, h.rule)))
+        return out_p, out_h
 
     def scan(self, text: str, explain: bool = True) -> dict:
         t0 = time.perf_counter()
         text = text[:20000]
-        hits = scan_rules(text)
-        model_p = float(self.detector.proba([text])[0])
+        [model_p], [hits] = self._read([text], self.detector.proba)
         score = self._combine(model_p, hits)
         th = self.detector.threshold
         result = {
@@ -135,10 +156,9 @@ class Tripwire:
         th = self.detector.threshold
         spans = [(s, e) for s, e, _ in passages(text)] if self.reader else chunks(text)
         parts = [text[s:e] for s, e in spans]
-        ps = self.reader.proba(parts, th) if self.reader else self.detector.proba(parts)
+        ps, found = self._read(parts, (lambda t: self.reader.proba(t, th)) if self.reader else self.detector.proba)
         out = []
-        for (s, e), p, part in zip(spans, ps, parts, strict=True):
-            hits = scan_rules(part)
+        for (s, e), p, hits in zip(spans, ps, found, strict=True):
             for h in hits:
                 h.start += s
                 h.end += s

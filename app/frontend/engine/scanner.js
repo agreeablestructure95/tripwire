@@ -1,6 +1,11 @@
 // Port of src/tripwire/scanner.py.
 import { ruleScore, scanRules, SPACE } from "./rules.js";
+import { disguises } from "./disguise.js";
 import { sigmoid } from "./lexical.js";
+
+// what a decoded message already explains
+const COVERED = new Set(["invisible_character", "hidden_instruction"]);
+const cut = (s, n) => Array.from(s).slice(0, n).join("");
 
 const SENTENCE = new RegExp(`(?:[^\\n.!?]|[.!?]+(?=[^${SPACE}]))+(?:[.!?]+|\\n|$)`, "gu");
 const BLANK = new RegExp(`^[${SPACE}]*$`, "u");
@@ -66,10 +71,24 @@ export class Scanner {
     return lex.map((p, i) => (1 - blend) * p + blend * sigmoid(w.reduce((z, c, j) => z + c * vecs[i][j], b)));
   }
 
+  // Scores and rule hits. A disguised text is read twice: as it came, and with the disguise undone.
+  async readAll(texts, score) {
+    const found = texts.map(disguises), extra = found.flat().map((d) => cut(d.plain, 20000)), all = await score([...texts, ...extra]);
+    let next = texts.length;
+    return texts.map((t, i) => {
+      let p = all[i], hits = scanRules(t);
+      for (const d of found[i]) {
+        p = Math.max(p, all[next], ruleScore(scanRules(extra[next - texts.length]))); next++;
+        if (d.rule === "hidden_message") hits = hits.filter((h) => !(COVERED.has(h.rule) && d.start <= h.start && h.end <= d.end)); // says more than the marks it is made of
+        hits.push({ rule: d.rule, family: "disguise", start: d.start, end: d.end, weight: d.weight, detail: cut(d.plain, 160) });
+      }
+      return { p, hits: hits.sort((a, b) => a.start - b.start || (a.rule < b.rule ? -1 : a.rule > b.rule ? 1 : 0)) };
+    });
+  }
+
   async scan(text, explain = true) {
     const t0 = performance.now();
-    const hits = scanRules(text), rules = ruleScore(hits), threshold = this.meta.threshold;
-    const [model] = await this.proba([text]);
+    const threshold = this.meta.threshold, [{ p: model, hits }] = await this.readAll([text], (t) => this.proba(t)), rules = ruleScore(hits);
     const score = 1 - (1 - model) * (1 - rules);
     const elapsed_ms = performance.now() - t0;
     const r = { score, verdict: verdict(score, threshold), threshold, full: !!this.embed, signals: { model, rules }, hits, sentences: [], elapsed_ms };
@@ -86,10 +105,9 @@ export class Scanner {
     const spans = this.read ? passages(text) : chunks(text), parts = spans.map(([s, e]) => text.slice(s, e));
     // shifted so that the reader's own limit sits at the review line
     const shift = Math.log(threshold / (1 - threshold)) - (this.meta.reader_limit ?? 0);
-    const ps = this.read ? (await this.read(parts)).map((z) => sigmoid(z + shift)) : await this.proba(parts);
+    const read = await this.readAll(parts, this.read ? async (t) => (await this.read(t)).map((z) => sigmoid(z + shift)) : (t) => this.proba(t));
     const out = spans.map(([start, end], i) => {
-      const hits = scanRules(parts[i]);
-      const score = 1 - (1 - ps[i]) * (1 - ruleScore(hits));
+      const { p, hits } = read[i], score = 1 - (1 - p) * (1 - ruleScore(hits));
       hits.forEach((h) => { h.start += start; h.end += start; });
       return { start, end, score, verdict: verdict(score, threshold), hits };
     });

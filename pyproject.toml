@@ -39,3 +39,10 @@ line-length = 120
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "RUF"]
 ignore = ["B008"]
+
+[tool.ruff.lint.per-file-ignores]
+# these hold look-alike letters and invisible characters on purpose
+"src/tripwire/disguise.py" = ["RUF001", "RUF002", "E501"]
+"scripts/export_web.py" = ["RUF001", "E501"]
+"scripts/disguise_benchmark.py" = ["RUF001", "E501"]
+"tests/test_disguise.py" = ["RUF001", "E501"]

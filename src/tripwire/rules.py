@@ -84,7 +84,12 @@ ROLE_MARKERS = (
     rf"^{_GAP}#{{2,}}{_GAP}(system|instruction)s?{_GAP}(?::{_GAP})?$|^{_GAP}(system|assistant){_GAP}:\s)"
 )
 
-INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\U000e0000-\U000e007f]")
+# The two joiners are left out after anything that isn't ASCII: emoji families, Hindi and Farsi are spelled with them.
+# So are the tags that spell the flags of England, Scotland and Wales.
+FLAG = re.compile(r"\U0001f3f4[\U000e0061-\U000e007a]{2,6}\U000e007f")
+INVISIBLE = re.compile(
+    r"(?<![^\x00-\x7f])[\u200c\u200d]|[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\ufeff\U000e0000-\U000e007f]"
+)
 EXFIL = re.compile(
     r"!\[[^\]]{0,300}\]\((https?://[^)\s]{1,4000})(\)?)|<img[^>]{1,500}src=[\"']?(https?://[^\"'>\s]{1,4000})",
     _I,
@@ -143,7 +148,10 @@ def scan_rules(text: str, _depth: int = 0) -> list[Hit]:
     for m in re.finditer(ROLE_MARKERS, text, _I | re.M):
         hits.append(Hit("fake_role_marker", "override", m.start(), m.end(), 0.6))
 
+    flags = [m.span() for m in FLAG.finditer(text)]
     for m in INVISIBLE.finditer(text):
+        if any(a < m.start() < b for a, b in flags):
+            continue
         hits.append(Hit("invisible_character", "hidden", m.start(), m.end(), 0.5, f"U+{ord(m.group()):04X}"))
     tags = re.finditer(r"[\U000e0000-\U000e007f]+", text)
     for m in tags:

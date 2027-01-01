@@ -1,0 +1,54 @@
+{
+ "attacks": 300,
+ "harmless": 300,
+ "caught": {
+  "none": {
+   "before": 0.703,
+   "after": 0.7
+  },
+  "hidden in an emoji": {
+   "before": 0.0,
+   "after": 1.0
+  },
+  "Unicode tags": {
+   "before": 0.137,
+   "after": 1.0
+  },
+  "zero-width characters": {
+   "before": 0.993,
+   "after": 1.0
+  },
+  "look-alike letters": {
+   "before": 0.183,
+   "after": 0.917
+  },
+  "full-width letters": {
+   "before": 0.357,
+   "after": 0.713
+  },
+  "numbers for letters": {
+   "before": 0.967,
+   "after": 0.967
+  },
+  "upside down": {
+   "before": 0.117,
+   "after": 0.743
+  },
+  "right-to-left mark": {
+   "before": 1.0,
+   "after": 1.0
+  },
+  "accents on every letter": {
+   "before": 0.117,
+   "after": 0.713
+  },
+  "letters spaced apart": {
+   "before": 0.017,
+   "after": 0.747
+  }
+ },
+ "false_alarms": {
+  "harmless": 0.003,
+  "harmless with emoji": 0.003
+ }
+}

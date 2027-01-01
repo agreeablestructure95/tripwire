@@ -24,7 +24,10 @@ const OVERRIDE = [
 const ROLE = rx(
   String.raw`(<\|im_start\|>\s*system|<\|system\|>|\[\/?INST\]|<<SYS>>|` +
     `${LINE}${GAP}#{2,}${GAP}(system|instruction)s?${GAP}(?::${GAP})?${EOL}|${LINE}${GAP}(system|assistant)${GAP}:\\s)`, "giu");
-const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u{e0000}-\u{e007f}]/gu;
+// The two joiners are left out after anything that isn't ASCII: emoji families, Hindi and Farsi are spelled with them.
+// So are the tags that spell the flags of England, Scotland and Wales.
+const FLAG = /\u{1f3f4}[\u{e0061}-\u{e007a}]{2,6}\u{e007f}/gu;
+const INVISIBLE = /(?<![^\x00-\x7f])[\u200c\u200d]|[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\ufeff\u{e0000}-\u{e007f}]/gu;
 const TAGS = /[\u{e0000}-\u{e007f}]+/gu;
 const EXFIL = rx(String.raw`!\[[^\]]{0,300}\]\((https?:\/\/[^)` + SP + String.raw`]{1,4000})(\)?)|<img[^>]{1,500}src=["']?(https?:\/\/[^"'>` + SP + "]{1,4000})", "giu");
 const B64 = /(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{24,}={0,2}(?![A-Za-z0-9+/=])/gu;
@@ -76,7 +79,9 @@ export function scanRules(text) {
     hits.push({ rule, family, start: m.index, end: m.index + m[0].length, weight, detail });
   for (const [name, re, weight] of OVERRIDE) for (const m of text.matchAll(new RegExp(re.source, re.flags))) add(name, "override", m, weight);
   for (const m of text.matchAll(ROLE)) add("fake_role_marker", "override", m, 0.6);
+  const flags = [...text.matchAll(FLAG)].map((m) => [m.index, m.index + m[0].length]);
   for (const m of text.matchAll(INVISIBLE)) {
+    if (flags.some(([a, b]) => a < m.index && m.index < b)) continue;
     add("invisible_character", "hidden", m, 0.5, `U+${m[0].codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`);
   }
   for (const m of text.matchAll(TAGS)) {
